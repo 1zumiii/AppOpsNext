@@ -3,7 +3,6 @@ package dev.izumi.appopsnext.shizuku
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -21,7 +20,6 @@ import dev.izumi.appopsnext.shizuku.model.PrivilegedBackendType
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceInfo
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceFailureReason
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceState
-import dev.izumi.appopsnext.shizuku.service.AppOpsUserService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +32,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import rikka.shizuku.Shizuku
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.PrivilegedServiceKind
 
 class PrivilegedServiceClient(
     context: Context,
@@ -58,18 +57,9 @@ class PrivilegedServiceClient(
     private val nativeDaemonBootstrapper =
         NativeDaemonBootstrapper(context)
 
-    private val userServiceArgs =
-        Shizuku.UserServiceArgs(
-            ComponentName(context.packageName, AppOpsUserService::class.java.name),
-        )
-            .daemon(false)
-            .processNameSuffix(USER_SERVICE_PROCESS_SUFFIX)
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
-
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder?) {
-            // Shizuku posts callbacks to the main thread. A bind given up on
+            // Shizuku and libsu post callbacks to the main thread. A bind given up on
             // timeout or disconnect is ignored, and a new connect() binds again.
             if (!bound) return
             connectionTimeoutJob?.cancel()
@@ -139,13 +129,10 @@ class PrivilegedServiceClient(
         }
     }
 
-    /** Connects from the background when Shizuku is up and allows it, as guard checks and new-app rules need. */
+    /** Connects from the background when Shizuku or root is up and allows it, as guard checks and new-app rules need. */
     suspend fun ensureConnected(timeoutMillis: Long = BACKGROUND_CONNECT_TIMEOUT_MILLIS): Boolean {
         if (mutableState.value is PrivilegedServiceState.Connected) return true
-        val shizukuReady = runCatching {
-            Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
-        if (!shizukuReady) return false
+        if (!PrivilegeAccess.ensureReady(timeoutMillis)) return false
         withContext(Dispatchers.Main.immediate) { connect() }
         val state = withTimeoutOrNull(timeoutMillis) {
             mutableState.first {
@@ -254,7 +241,7 @@ class PrivilegedServiceClient(
             tier = DiagnosticLogTier.IMPORTANT,
         )
         runCatching {
-            Shizuku.bindUserService(userServiceArgs, connection)
+            PrivilegeAccess.bindService(PrivilegedServiceKind.APP_OPS, connection)
             bound = true
             diagnosticLog.info(
                 source = LOG_SOURCE,
@@ -337,7 +324,7 @@ class PrivilegedServiceClient(
 
     private fun unbindUserService() {
         runCatching {
-            Shizuku.unbindUserService(userServiceArgs, connection, false)
+            PrivilegeAccess.unbindService(PrivilegedServiceKind.APP_OPS, connection, remove = false)
         }.onFailure { error ->
             Log.w(TAG, "Unable to unbind UserService", error)
             diagnosticLog.warning(
@@ -570,7 +557,6 @@ class PrivilegedServiceClient(
         const val TAG = "PrivilegedService"
         const val LOG_SOURCE = "UserService"
         const val NATIVE_LOG_SOURCE = "NativeBackend"
-        const val USER_SERVICE_PROCESS_SUFFIX = "appops"
         const val CONNECTION_TIMEOUT_MILLIS = 12_000L
         const val BACKGROUND_CONNECT_TIMEOUT_MILLIS = 20_000L
     }

@@ -161,6 +161,8 @@ class MainActivity : ComponentActivity() {
                         experimentalViewModel::suppressAllOperationsWarning,
                     onShizukuAction =
                         diagnosticsViewModel::performShizukuAction,
+                    onWorkingModeChange =
+                        diagnosticsViewModel::switchWorkingMode,
                     onPrivilegedServiceRetry =
                         diagnosticsViewModel::retryPrivilegedService,
                     onClearDiagnosticLog =

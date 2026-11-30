@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.presentation.settings
 
+import dev.izumi.appopsnext.privilege.WorkingMode
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -85,6 +86,7 @@ fun SettingsScreen(
     onAppLanguageChange: (AppLanguage) -> Unit,
     onAppThemeChange: (AppTheme) -> Unit,
     onShizukuAction: () -> Unit,
+    onWorkingModeChange: (WorkingMode) -> Unit,
     onPrivilegedServiceRetry: () -> Unit,
     onClearDiagnosticLog: () -> Unit,
     onDiagnosticReportOpened: () -> Unit,
@@ -100,6 +102,8 @@ fun SettingsScreen(
 ) {
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showWorkingModeSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingWorkingMode by rememberSaveable { mutableStateOf<WorkingMode?>(null) }
     val themeTransition = LocalThemeTransition.current
     var toggleCenter by remember { mutableStateOf(Offset.Unspecified) }
     var showConnectionDetails by rememberSaveable { mutableStateOf(false) }
@@ -152,6 +156,30 @@ fun SettingsScreen(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                     if (showConnectionDetails) {
+                        SettingsGroupDivider()
+                        ListItem(
+                            modifier = Modifier.clickable { showWorkingModeSheet = true },
+                            leadingContent = {
+                                MainPageEntryIcon(R.drawable.ic_ph_plugs)
+                            },
+                            headlineContent = {
+                                Text(text = stringResource(R.string.settings_working_mode))
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = workingModeLabel(diagnosticsUiState.workingMode),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    MainPageChevron()
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
                         SettingsGroupDivider()
                         DiagnosticsSection(
                             uiState = diagnosticsUiState,
@@ -384,6 +412,82 @@ fun SettingsScreen(
         )
     }
 
+    if (showWorkingModeSheet) {
+        AppBottomSheet(
+            onDismissRequest = { showWorkingModeSheet = false },
+            title = {
+                Text(text = stringResource(R.string.settings_working_mode))
+            },
+            text = {
+                Column {
+                    WorkingMode.entries.forEach { mode ->
+                        ListItem(
+                            modifier = Modifier.clickable {
+                                showWorkingModeSheet = false
+                                if (mode != diagnosticsUiState.workingMode) pendingWorkingMode = mode
+                            },
+                            headlineContent = {
+                                Text(text = workingModeLabel(mode))
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = stringResource(
+                                        when (mode) {
+                                            WorkingMode.SHIZUKU -> R.string.working_mode_shizuku_detail
+                                            WorkingMode.ROOT -> R.string.working_mode_root_detail
+                                        },
+                                    ),
+                                )
+                            },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = mode == diagnosticsUiState.workingMode,
+                                    onClick = null,
+                                )
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = Color.Transparent,
+                            ),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showWorkingModeSheet = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    pendingWorkingMode?.let { mode ->
+        val modeName = workingModeLabel(mode)
+        AppBottomSheet(
+            onDismissRequest = { pendingWorkingMode = null },
+            title = {
+                Text(text = stringResource(R.string.working_mode_switch_title, modeName))
+            },
+            text = {
+                Text(text = stringResource(R.string.working_mode_switch_message, modeName))
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWorkingMode = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingWorkingMode = null
+                        onWorkingModeChange(mode)
+                    },
+                ) {
+                    Text(text = stringResource(R.string.working_mode_switch_confirm))
+                }
+            },
+        )
+    }
+
     if (showLanguageDialog) {
         AppBottomSheet(
             onDismissRequest = { showLanguageDialog = false },
@@ -474,6 +578,15 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun workingModeLabel(mode: WorkingMode): String =
+    stringResource(
+        when (mode) {
+            WorkingMode.SHIZUKU -> R.string.working_mode_shizuku
+            WorkingMode.ROOT -> R.string.working_mode_root
+        },
+    )
+
+@Composable
 private fun connectionSummary(uiState: DiagnosticsUiState): Pair<String, StatusVisual> {
     val service = uiState.privilegedServiceState
     return when {
@@ -486,16 +599,31 @@ private fun connectionSummary(uiState: DiagnosticsUiState): Pair<String, StatusV
                     PrivilegedBackendType.USER_SERVICE -> R.string.status_runtime_mode_user_service
                 },
             )
-            stringResource(R.string.settings_connection_connected, backendName) to
+            val modeName = stringResource(
+                when {
+                    uiState.workingMode == WorkingMode.ROOT -> R.string.status_root_title
+                    uiState.isSui -> R.string.status_sui_title
+                    else -> R.string.status_shizuku_title
+                },
+            )
+            stringResource(R.string.settings_connection_connected, "$modeName · $backendName") to
                 StatusVisual.SUCCESS
         }
         service is PrivilegedServiceState.Connecting ||
             uiState.shizukuState is ShizukuState.Checking ->
             stringResource(R.string.status_connecting) to StatusVisual.NEUTRAL
+        uiState.shizukuState is ShizukuState.AwaitingGrant ->
+            stringResource(R.string.status_root_waiting) to StatusVisual.NEUTRAL
         uiState.shizukuState is ShizukuState.PermissionRequired ->
             stringResource(R.string.status_permission_required) to StatusVisual.WARNING
         uiState.shizukuState is ShizukuState.PermissionDenied ->
-            stringResource(R.string.status_permission_denied) to StatusVisual.ERROR
+            stringResource(
+                if (uiState.workingMode == WorkingMode.ROOT) {
+                    R.string.status_root_denied
+                } else {
+                    R.string.status_permission_denied
+                },
+            ) to StatusVisual.ERROR
         service is PrivilegedServiceState.Failure ||
             uiState.shizukuState is ShizukuState.Failure ->
             stringResource(R.string.status_error) to StatusVisual.ERROR

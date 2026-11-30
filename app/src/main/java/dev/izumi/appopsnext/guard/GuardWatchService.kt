@@ -15,7 +15,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import rikka.shizuku.Shizuku
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
 
 /**
  * The foreground service of [GuardMode.REALTIME]. It watches mode changes of
@@ -30,8 +30,8 @@ class GuardWatchService : Service() {
     @Volatile private var wantedCodes: Set<Int> = emptySet()
     @Volatile private var registeredCodes: Set<Int>? = null
     private var ruleCount = 0
-    private val binderReceived = Shizuku.OnBinderReceivedListener { scope.launch { register(wantedCodes, force = true) } }
-    private val binderDead = Shizuku.OnBinderDeadListener { watch.stop() }
+    private val binderReceived: () -> Unit = { scope.launch { register(wantedCodes, force = true) } }
+    private val binderDead: () -> Unit = { watch.stop() }
 
     private val app get() = application as AppOpsNextApplication
 
@@ -39,8 +39,8 @@ class GuardWatchService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        Shizuku.addBinderReceivedListener(binderReceived)
-        Shizuku.addBinderDeadListener(binderDead)
+        PrivilegeAccess.addReadyListener(binderReceived)
+        PrivilegeAccess.addLostListener(binderDead)
         scope.launch {
             app.guardRepository.rules
                 .distinctUntilChanged()
@@ -69,8 +69,8 @@ class GuardWatchService : Service() {
     }
 
     override fun onDestroy() {
-        Shizuku.removeBinderReceivedListener(binderReceived)
-        Shizuku.removeBinderDeadListener(binderDead)
+        PrivilegeAccess.removeReadyListener(binderReceived)
+        PrivilegeAccess.removeLostListener(binderDead)
         watch.stop()
         scope.cancel()
         super.onDestroy()
@@ -89,7 +89,7 @@ class GuardWatchService : Service() {
         registered.exceptionOrNull()?.let { error ->
             app.diagnosticLogRepository.warning(
                 LOG_SOURCE,
-                "Mode watch not registered; waiting for Shizuku. ${error::class.java.simpleName}: ${error.message}",
+                "Mode watch not registered; waiting for the privileged service. ${error::class.java.simpleName}: ${error.message}",
             )
         }
         // A change made while nothing was watching is caught by a full check.

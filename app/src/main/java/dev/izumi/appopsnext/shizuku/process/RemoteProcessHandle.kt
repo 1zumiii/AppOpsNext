@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
+import dev.izumi.appopsnext.privilege.PrivilegedProcess
 import moe.shizuku.server.IRemoteProcess
 
 /**
@@ -14,35 +15,35 @@ import moe.shizuku.server.IRemoteProcess
  */
 internal class RemoteProcessHandle(
     private val remoteProcess: IRemoteProcess,
-) {
-    val stdin: OutputStream by lazy {
+) : PrivilegedProcess {
+    override val stdin: OutputStream by lazy {
         ParcelFileDescriptor.AutoCloseOutputStream(
             remoteProcess.outputStream,
         )
     }
 
-    val stdout: InputStream by lazy {
+    override val stdout: InputStream by lazy {
         ParcelFileDescriptor.AutoCloseInputStream(
             remoteProcess.inputStream,
         )
     }
 
-    val stderr: InputStream by lazy {
+    override val stderr: InputStream by lazy {
         ParcelFileDescriptor.AutoCloseInputStream(
             remoteProcess.errorStream,
         )
     }
 
-    fun waitFor(
+    override fun waitFor(
         timeout: Long,
         unit: TimeUnit,
     ): Boolean = remoteProcess.waitForTimeout(timeout, unit.name)
 
-    fun exitValue(): Int = remoteProcess.exitValue()
+    override fun exitValue(): Int = remoteProcess.exitValue()
 
-    fun isAlive(): Boolean = remoteProcess.alive()
+    override fun isAlive(): Boolean = remoteProcess.alive()
 
-    fun destroy() {
+    override fun destroy() {
         runCatching { remoteProcess.destroy() }
         runCatching { stdin.close() }
         runCatching { stdout.close() }

@@ -14,6 +14,9 @@ sealed interface ShizukuState {
 
     data object Unsupported : ShizukuState
 
+    /** Root mode only: the root manager is asking the user. */
+    data object AwaitingGrant : ShizukuState
+
     data object PermissionRequired : ShizukuState
 
     data object PermissionDenied : ShizukuState

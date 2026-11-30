@@ -169,6 +169,8 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    implementation(libs.libsu.core)
+    implementation(libs.libsu.service)
     implementation(libs.hiddenapibypass)
     implementation(libs.work.runtime)
 

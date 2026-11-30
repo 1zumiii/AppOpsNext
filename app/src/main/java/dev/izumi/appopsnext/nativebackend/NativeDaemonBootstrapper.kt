@@ -2,8 +2,10 @@ package dev.izumi.appopsnext.nativebackend
 
 import android.content.Context
 import dev.izumi.appopsnext.BuildConfig
-import dev.izumi.appopsnext.shizuku.process.RemoteProcessHandle
-import dev.izumi.appopsnext.shizuku.process.ShizukuRemoteProcessLauncher
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.PrivilegedProcess
+import dev.izumi.appopsnext.privilege.PrivilegedProcessLauncher
+import dev.izumi.appopsnext.privilege.WorkingMode
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -12,19 +14,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Installs and launches the native daemon from a Shizuku shell process.
+ * Installs and launches the native daemon from a Shizuku shell process, or
+ * from `su` in root mode.
  *
- * Shizuku is used only to create the shell process and transfer its pipe file
- * descriptors. Runtime requests flow through those private kernel pipes,
+ * Shizuku or `su` is used only to create the process and hand over its pipe
+ * file descriptors. Runtime requests flow through those private kernel pipes,
  * avoiding UserService callbacks and cross-domain sockets.
  */
 internal class NativeDaemonBootstrapper(
     context: Context,
-    private val processLauncher: ShizukuRemoteProcessLauncher =
-        ShizukuRemoteProcessLauncher(),
     private val secureRandom: SecureRandom = SecureRandom(),
 ) {
     private val applicationContext = context.applicationContext
+
+    // Read per launch, so the bootstrapper follows the mode the process runs in.
+    private val processLauncher: PrivilegedProcessLauncher
+        get() = PrivilegeAccess.processLauncher()
+
+    // A root install would leave files the shell user cannot replace after a
+    // switch back to Shizuku, so each mode keeps its own directory.
+    private val installRoot: String
+        get() = if (PrivilegeAccess.mode == WorkingMode.ROOT) ROOT_INSTALL_ROOT else INSTALL_ROOT
 
     internal suspend fun launch(): NativeDaemonConnection =
         withContext(Dispatchers.IO) {
@@ -50,7 +60,7 @@ internal class NativeDaemonBootstrapper(
         }
 
     private fun openConnection(
-        process: RemoteProcessHandle,
+        process: PrivilegedProcess,
     ): NativeDaemonConnection {
         val executor = Executors.newSingleThreadExecutor()
         return try {
@@ -66,7 +76,7 @@ internal class NativeDaemonBootstrapper(
         instanceId: String,
     ) {
         val installDirectory =
-            "$INSTALL_ROOT/${BuildConfig.VERSION_CODE}"
+            "$installRoot/${BuildConfig.VERSION_CODE}"
         val executablePath = "$installDirectory/$DAEMON_FILE_NAME"
         val temporaryPath =
             "$installDirectory/$DAEMON_FILE_NAME.$instanceId.tmp"
@@ -87,7 +97,7 @@ internal class NativeDaemonBootstrapper(
             append(executablePath)
             append(" || exit 1; ")
             append("for stale in ")
-            append(INSTALL_ROOT)
+            append(installRoot)
             append("/*; do [ \"\$stale\" = \"")
             append(installDirectory)
             append("\" ] || rm -rf \"\$stale\"; done; ")
@@ -133,9 +143,9 @@ internal class NativeDaemonBootstrapper(
         }
     }
 
-    private fun launchDaemon(): RemoteProcessHandle {
+    private fun launchDaemon(): PrivilegedProcess {
         val executablePath =
-            "$INSTALL_ROOT/${BuildConfig.VERSION_CODE}/$DAEMON_FILE_NAME"
+            "$installRoot/${BuildConfig.VERSION_CODE}/$DAEMON_FILE_NAME"
         return processLauncher.launch(
             arguments = listOf(
                 executablePath,
@@ -144,7 +154,7 @@ internal class NativeDaemonBootstrapper(
     }
 
     private fun readDaemonFailure(
-        process: RemoteProcessHandle,
+        process: PrivilegedProcess,
     ): String {
         if (process.isAlive()) return ""
         return runCatching {
@@ -171,6 +181,7 @@ internal class NativeDaemonBootstrapper(
         const val INSTALL_TIMEOUT_SECONDS = 10L
         const val HANDSHAKE_TIMEOUT_SECONDS = 5L
         const val INSTALL_ROOT = "/data/local/tmp/appopsnext"
+        const val ROOT_INSTALL_ROOT = "/data/local/tmp/appopsnext-root"
         const val DAEMON_FILE_NAME = "appopsnextd"
         const val DAEMON_ASSET_PATH = "arm64-v8a/appopsnextd"
         const val SHELL_BINARY = "/system/bin/sh"

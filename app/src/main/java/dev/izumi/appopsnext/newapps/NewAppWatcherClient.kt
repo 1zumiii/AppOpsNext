@@ -3,7 +3,6 @@ package dev.izumi.appopsnext.newapps
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -16,7 +15,8 @@ import dev.izumi.appopsnext.diagnostics.DiagnosticLogRepository
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogTier
 import java.time.ZoneId
 import kotlinx.coroutines.flow.StateFlow
-import rikka.shizuku.Shizuku
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.PrivilegedServiceKind
 
 /**
  * Keeps [NewAppWatcherService] running in a Shizuku daemon process while it is
@@ -31,14 +31,6 @@ class NewAppWatcherClient(
     context: Context,
     private val diagnosticLog: DiagnosticLogRepository,
 ) {
-    private val args = Shizuku.UserServiceArgs(
-        ComponentName(context.packageName, NewAppWatcherService::class.java.name),
-    )
-        .daemon(true)
-        .processNameSuffix(NewAppWatcherService.PROCESS_SUFFIX)
-        .debuggable(BuildConfig.DEBUG)
-        .version(BuildConfig.VERSION_CODE)
-
     private val handler = Handler(Looper.getMainLooper())
     private val backoff = WatcherRebindBackoff()
     private val logBudget = WatcherLogBudget()
@@ -166,12 +158,12 @@ class NewAppWatcherClient(
         }
     }
 
-    private val binderReceived = Shizuku.OnBinderReceivedListener {
+    private val binderReceived: () -> Unit = {
         // A new Shizuku has no watcher yet, whatever happened under the last one.
         synchronized(this) { backoff.reset() }
         bindIfWanted("shizuku_binder_received")
     }
-    private val binderDead = Shizuku.OnBinderDeadListener {
+    private val binderDead: () -> Unit = {
         synchronized(this) {
             if (wanted) {
                 log(
@@ -194,8 +186,8 @@ class NewAppWatcherClient(
 
     init {
         // Sticky, so a binder that arrived before this point still counts.
-        Shizuku.addBinderReceivedListenerSticky(binderReceived)
-        Shizuku.addBinderDeadListener(binderDead)
+        PrivilegeAccess.addReadyListener(binderReceived, sticky = true)
+        PrivilegeAccess.addLostListener(binderDead)
     }
 
     @Synchronized
@@ -222,7 +214,7 @@ class NewAppWatcherClient(
         if (!settlingState.mayBind(reason)) return
         handler.removeCallbacks(rebind)
         pendingRebind = null
-        runCatching { Shizuku.bindUserService(args, connection) }
+        runCatching { PrivilegeAccess.bindService(PrivilegedServiceKind.WATCHER, connection) }
             .onSuccess {
                 bound = true
                 bindRequestedAtMillis = SystemClock.elapsedRealtime()
@@ -250,6 +242,15 @@ class NewAppWatcherClient(
         if (!connecting && !settlingState.awaitingEnd) settlingState.onStartSettled()
     }
 
+    /**
+     * Ends the watcher of the current working mode without changing whether it
+     * is wanted. The next mode starts its own when the app starts again.
+     */
+    @Synchronized
+    fun endForModeSwitch() {
+        if (bound || connected) stop()
+    }
+
     /** Ends the daemon too, which an unbind alone would leave running. */
     @Synchronized
     private fun stop() {
@@ -260,7 +261,7 @@ class NewAppWatcherClient(
             settlingState.onStopped(hadWatcher = false, nowMillis = SystemClock.elapsedRealtime())
             return
         }
-        runCatching { Shizuku.unbindUserService(args, connection, true) }
+        runCatching { PrivilegeAccess.unbindService(PrivilegedServiceKind.WATCHER, connection, remove = true) }
             .onFailure {
                 settlingState.onStopped(hadWatcher = false, nowMillis = SystemClock.elapsedRealtime())
             }
@@ -339,11 +340,9 @@ class NewAppWatcherClient(
         handler.removeCallbacks(connectTimeout)
     }
 
-    private fun shizukuAlive(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+    private fun shizukuAlive(): Boolean = PrivilegeAccess.isAlive()
 
-    private fun shizukuReady(): Boolean = runCatching {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    }.getOrDefault(false)
+    private fun shizukuReady(): Boolean = PrivilegeAccess.isReady()
 
     private companion object {
         const val LOG_SOURCE = "NewAppWatcher"

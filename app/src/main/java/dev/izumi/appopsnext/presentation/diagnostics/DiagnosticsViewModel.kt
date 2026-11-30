@@ -16,7 +16,12 @@ import dev.izumi.appopsnext.diagnostics.DiagnosticReportComposer
 import dev.izumi.appopsnext.diagnostics.ProcessStats
 import java.time.ZoneId
 import dev.izumi.appopsnext.model.DeviceSummary
+import dev.izumi.appopsnext.privilege.AccessController
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.RootAccessController
+import dev.izumi.appopsnext.privilege.WorkingMode
 import dev.izumi.appopsnext.shizuku.ShizukuController
+import rikka.sui.Sui
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceState
 import dev.izumi.appopsnext.shizuku.model.ShizukuState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +38,13 @@ class DiagnosticsViewModel(
         getApplication<AppOpsNextApplication>().diagnosticLogRepository
     private val diagnosticEnvironment =
         DiagnosticEnvironmentCollector.collect(application)
-    private val shizukuController =
-        ShizukuController(application, diagnosticLog)
+    private val workingMode = PrivilegeAccess.mode
+    private val isSui = workingMode == WorkingMode.SHIZUKU && runCatching { Sui.isSui() }.getOrDefault(false)
+    private val shizukuController: AccessController =
+        when (workingMode) {
+            WorkingMode.SHIZUKU -> ShizukuController(application, diagnosticLog)
+            WorkingMode.ROOT -> RootAccessController()
+        }
     private val privilegedServiceClient =
         getApplication<AppOpsNextApplication>().privilegedServiceClient
     private val appOpsRepository = getApplication<AppOpsNextApplication>().appOpsRepository
@@ -69,6 +79,8 @@ class DiagnosticsViewModel(
     ) { shizukuState, serviceState, readState, logLines, (watchers, reads, processList) ->
         DiagnosticsUiState(
             device = device,
+            workingMode = workingMode,
+            isSui = isSui,
             shizukuState = shizukuState,
             privilegedServiceState = serviceState,
             appOpsReadState = readState,
@@ -87,7 +99,7 @@ class DiagnosticsViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = DiagnosticsUiState(device = device),
+        initialValue = DiagnosticsUiState(device = device, workingMode = workingMode, isSui = isSui),
     )
 
     init {
@@ -206,6 +218,10 @@ class DiagnosticsViewModel(
 
             else -> shizukuController.refresh()
         }
+    }
+
+    fun switchWorkingMode(mode: WorkingMode) {
+        getApplication<AppOpsNextApplication>().switchWorkingMode(mode)
     }
 
     fun retryPrivilegedService() {

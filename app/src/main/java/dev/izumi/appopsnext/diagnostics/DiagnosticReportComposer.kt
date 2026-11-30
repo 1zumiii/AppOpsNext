@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.diagnostics
 
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
 import dev.izumi.appopsnext.appops.model.AppOpsReadState
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceState
 import dev.izumi.appopsnext.shizuku.model.ShizukuState
@@ -44,7 +45,8 @@ object DiagnosticReportComposer {
         appendLine("buildId=${environment.buildId}")
         appendLine("abis=${environment.supportedAbis}")
         appendLine()
-        appendLine("[Shizuku]")
+        appendLine("[Privileges]")
+        appendLine("workingMode=${PrivilegeAccess.mode}")
         appendLine("clientApi=${environment.shizukuApiVersion}")
         appendLine("manager=${environment.shizukuManagerVersion}")
         appendLine("state=${describe(shizukuState)}")
@@ -75,6 +77,7 @@ object DiagnosticReportComposer {
             is ShizukuState.Unavailable ->
                 "unavailable(installed=${state.isInstalled})"
             ShizukuState.Unsupported -> "unsupported"
+            ShizukuState.AwaitingGrant -> "awaiting_grant"
             ShizukuState.PermissionRequired -> "permission_required"
             ShizukuState.PermissionDenied -> "permission_denied"
             is ShizukuState.Ready ->

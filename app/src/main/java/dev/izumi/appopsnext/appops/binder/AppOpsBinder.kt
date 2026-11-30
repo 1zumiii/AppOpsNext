@@ -2,10 +2,11 @@ package dev.izumi.appopsnext.appops.binder
 
 import android.os.IBinder
 import android.os.Parcel
-import rikka.shizuku.ShizukuBinderWrapper
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
 
 /**
- * The AppOps system service, reached through Shizuku's binder forwarding.
+ * The AppOps system service, reached through Shizuku's binder forwarding, or
+ * through the root bridge in root mode.
  *
  * This deliberately does not use a Shizuku UserService. The one reported
  * incompatibility in `docs/PRIVILEGED_BACKENDS.md` was a UserService bind whose
@@ -27,7 +28,7 @@ internal object AppOpsBinder {
         check(descriptor == AppOpsTransactions.INTERFACE) {
             "Unexpected AppOps interface descriptor: $descriptor"
         }
-        return ShizukuBinderWrapper(raw)
+        return PrivilegeAccess.systemService(APP_OPS_SERVICE, raw)
     }
 
     /** Sends one call and hands the reply, past its exception header, to [read]. */

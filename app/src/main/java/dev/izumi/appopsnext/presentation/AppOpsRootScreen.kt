@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.presentation
 
+import dev.izumi.appopsnext.privilege.WorkingMode
 import dev.izumi.appopsnext.apps.AppSortOrder
 import android.net.Uri
 import dev.izumi.appopsnext.presentation.experimental.GuardScreen
@@ -103,6 +104,7 @@ fun AppOpsRootScreen(
     onSettingsBatchRequested: (String, List<BatchOperationTarget>) -> Unit,
     onBatchReportRequested: (BatchOperationReport) -> Unit,
     onShizukuAction: () -> Unit,
+    onWorkingModeChange: (WorkingMode) -> Unit,
     onPrivilegedServiceRetry: () -> Unit,
     onClearDiagnosticLog: () -> Unit,
     onDiagnosticReportOpened: () -> Unit,
@@ -759,6 +761,7 @@ fun AppOpsRootScreen(
                     onAppLanguageChange = onAppLanguageChange,
                     onAppThemeChange = onAppThemeChange,
                     onShizukuAction = onShizukuAction,
+                    onWorkingModeChange = onWorkingModeChange,
                     onPrivilegedServiceRetry = onPrivilegedServiceRetry,
                     onClearDiagnosticLog = onClearDiagnosticLog,
                     onDiagnosticReportOpened = onDiagnosticReportOpened,

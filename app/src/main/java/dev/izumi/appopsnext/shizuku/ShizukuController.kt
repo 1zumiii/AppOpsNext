@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogRepository
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogTier
+import dev.izumi.appopsnext.privilege.AccessController
 import dev.izumi.appopsnext.shizuku.model.ShizukuState
 import dev.izumi.appopsnext.shizuku.model.ShizukuFailureReason
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,11 +16,11 @@ import rikka.shizuku.Shizuku
 class ShizukuController(
     context: Context,
     private val diagnosticLog: DiagnosticLogRepository,
-) {
+) : AccessController {
     private val packageManager = context.packageManager
 
     private val mutableState = MutableStateFlow<ShizukuState>(ShizukuState.Checking)
-    val state: StateFlow<ShizukuState> = mutableState.asStateFlow()
+    override val state: StateFlow<ShizukuState> = mutableState.asStateFlow()
 
     private var started = false
 
@@ -51,7 +52,7 @@ class ShizukuController(
             }
         }
 
-    fun start() {
+    override fun start() {
         if (started) return
         started = true
         announceStart = true
@@ -61,7 +62,7 @@ class ShizukuController(
         refresh()
     }
 
-    fun stop() {
+    override fun stop() {
         if (!started) return
         started = false
         Shizuku.removeBinderReceivedListener(binderReceivedListener)
@@ -69,7 +70,7 @@ class ShizukuController(
         Shizuku.removeRequestPermissionResultListener(permissionResultListener)
     }
 
-    fun refresh() {
+    override fun refresh() {
         val previousState = mutableState.value
         val nextState = runCatching {
             when {
@@ -109,7 +110,7 @@ class ShizukuController(
         }
     }
 
-    fun requestPermission() {
+    override fun requestPermission() {
         if (!Shizuku.pingBinder()) {
             diagnosticLog.warning(
                 LOG_SOURCE,

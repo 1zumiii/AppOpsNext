@@ -1,7 +1,7 @@
 package dev.izumi.appopsnext.nativebackend
 
 import dev.izumi.appopsnext.appops.model.ShellCommandResult
-import dev.izumi.appopsnext.shizuku.process.RemoteProcessHandle
+import dev.izumi.appopsnext.privilege.PrivilegedProcess
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.Closeable
@@ -9,7 +9,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 
 internal class NativeDaemonConnection private constructor(
-    private val process: RemoteProcessHandle,
+    private val process: PrivilegedProcess,
     private val reader: BufferedReader,
     private val writer: BufferedWriter,
     val info: NativeDaemonInfo,
@@ -39,7 +39,7 @@ internal class NativeDaemonConnection private constructor(
 
     companion object {
         fun open(
-            process: RemoteProcessHandle,
+            process: PrivilegedProcess,
         ): NativeDaemonConnection {
             val writer = BufferedWriter(
                 OutputStreamWriter(process.stdin, Charsets.UTF_8),

@@ -388,6 +388,9 @@ class NewAppPolicyCoordinator(
     /** See [NewAppWatcherClient.settling]. */
     val watcherSettling: StateFlow<Boolean> get() = watcher.settling
 
+    /** Ends the install watcher of the current working mode, before the app switches to another. */
+    fun endWatcherForModeSwitch() = watcher.endForModeSwitch()
+
     /** See [NewAppPolicyStateRepository.results]. */
     val results: Flow<List<NewAppResult>> get() = stateRepository.results
 

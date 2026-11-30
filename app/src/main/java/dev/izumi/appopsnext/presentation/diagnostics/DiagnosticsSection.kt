@@ -23,6 +23,7 @@ import dev.izumi.appopsnext.presentation.components.StatusGlyph
 import dev.izumi.appopsnext.presentation.components.StatusVisual
 import dev.izumi.appopsnext.appops.model.AppOpsReadFailureReason
 import dev.izumi.appopsnext.appops.model.AppOpsReadState
+import dev.izumi.appopsnext.privilege.WorkingMode
 import dev.izumi.appopsnext.shizuku.model.PrivilegedBackendType
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceState
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceFailureReason
@@ -54,10 +55,18 @@ fun DiagnosticsSection(
             level = DiagnosticStatusLevel.NEUTRAL,
         )
         Spacer(Modifier.height(8.dp))
-        ShizukuStatusCard(
-            state = uiState.shizukuState,
-            onAction = onShizukuAction,
-        )
+        if (uiState.workingMode == WorkingMode.ROOT) {
+            RootStatusCard(
+                state = uiState.shizukuState,
+                onAction = onShizukuAction,
+            )
+        } else {
+            ShizukuStatusCard(
+                state = uiState.shizukuState,
+                isSui = uiState.isSui,
+                onAction = onShizukuAction,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         RuntimeModeStatusItem(
             serviceState = uiState.privilegedServiceState,
@@ -154,6 +163,7 @@ private fun runtimeModePresentation(
 @Composable
 private fun ShizukuStatusCard(
     state: ShizukuState,
+    isSui: Boolean,
     onAction: () -> Unit,
 ) {
     val presentation = when (state) {
@@ -176,6 +186,13 @@ private fun ShizukuStatusCard(
             level = DiagnosticStatusLevel.ERROR,
         )
 
+        // Only root mode waits on a prompt, so Shizuku never shows this.
+        ShizukuState.AwaitingGrant -> StatusPresentation(
+            value = stringResource(R.string.status_checking),
+            detail = stringResource(R.string.status_shizuku_checking_detail),
+            level = DiagnosticStatusLevel.NEUTRAL,
+        )
+
         ShizukuState.Unsupported -> StatusPresentation(
             value = stringResource(R.string.status_unsupported),
             detail = stringResource(R.string.status_shizuku_unsupported_detail),
@@ -185,7 +202,9 @@ private fun ShizukuStatusCard(
         ShizukuState.PermissionRequired -> StatusPresentation(
             value = stringResource(R.string.status_permission_required),
             detail = stringResource(R.string.status_shizuku_permission_detail),
-            actionLabel = stringResource(R.string.action_grant_shizuku),
+            actionLabel = stringResource(
+                if (isSui) R.string.action_grant_sui else R.string.action_grant_shizuku,
+            ),
             level = DiagnosticStatusLevel.WARNING,
         )
 
@@ -223,7 +242,61 @@ private fun ShizukuStatusCard(
     }
 
     DiagnosticStatusItem(
-        title = stringResource(R.string.status_shizuku_title),
+        title = stringResource(if (isSui) R.string.status_sui_title else R.string.status_shizuku_title),
+        value = presentation.value,
+        detail = presentation.detail,
+        level = presentation.level,
+        actionLabel = presentation.actionLabel,
+        onAction = presentation.actionLabel?.let { onAction },
+    )
+}
+
+@Composable
+private fun RootStatusCard(
+    state: ShizukuState,
+    onAction: () -> Unit,
+) {
+    val presentation = when (state) {
+        ShizukuState.AwaitingGrant -> StatusPresentation(
+            value = stringResource(R.string.status_root_waiting),
+            detail = stringResource(R.string.status_root_waiting_detail),
+            level = DiagnosticStatusLevel.NEUTRAL,
+        )
+
+        is ShizukuState.Ready -> StatusPresentation(
+            value = stringResource(R.string.status_ready),
+            detail = stringResource(R.string.status_root_ready_detail, state.serverUid),
+            level = DiagnosticStatusLevel.SUCCESS,
+        )
+
+        is ShizukuState.Failure -> StatusPresentation(
+            value = stringResource(R.string.status_error),
+            detail = stringResource(R.string.status_root_failed_detail),
+            actionLabel = stringResource(R.string.action_retry),
+            level = DiagnosticStatusLevel.ERROR,
+        )
+
+        // Root has no "not running" or "too old" states: any refusal is a denial.
+        ShizukuState.PermissionDenied,
+        ShizukuState.PermissionRequired,
+        ShizukuState.Unsupported,
+        is ShizukuState.Unavailable,
+        -> StatusPresentation(
+            value = stringResource(R.string.status_root_denied),
+            detail = stringResource(R.string.status_root_denied_detail),
+            actionLabel = stringResource(R.string.action_request_root),
+            level = DiagnosticStatusLevel.ERROR,
+        )
+
+        ShizukuState.Checking -> StatusPresentation(
+            value = stringResource(R.string.status_checking),
+            detail = stringResource(R.string.status_root_starting_detail),
+            level = DiagnosticStatusLevel.NEUTRAL,
+        )
+    }
+
+    DiagnosticStatusItem(
+        title = stringResource(R.string.status_root_title),
         value = presentation.value,
         detail = presentation.detail,
         level = presentation.level,

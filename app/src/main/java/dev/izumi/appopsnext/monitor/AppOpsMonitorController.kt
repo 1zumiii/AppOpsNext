@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import rikka.shizuku.Shizuku
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
 
 /** One cancellable session owns registration, callbacks and notification publication. */
 class AppOpsMonitorController(
@@ -427,8 +427,8 @@ class AppOpsMonitorController(
         val registryLines = mutableListOf<String>()
         val result = try {
             val snapshot = watchers.read()
-            if (vendorOutcomes.isNotEmpty()) vendorRegistry = snapshot.vendorCodes(Shizuku.getUid())
-            snapshot.registration(expected.first.orEmpty(), kinds, Shizuku.getUid()).also {
+            if (vendorOutcomes.isNotEmpty()) vendorRegistry = snapshot.vendorCodes(PrivilegeAccess.uid())
+            snapshot.registration(expected.first.orEmpty(), kinds, PrivilegeAccess.uid()).also {
                 registryLines += "Watcher registry=$it, expected=${expected.first}, " +
                     "kinds=$kinds, registrations=${snapshot.accessWatchers}"
             }

@@ -1,6 +1,14 @@
 package dev.izumi.appopsnext
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.WorkingMode
+import dev.izumi.appopsnext.privilege.WorkingModeStore
+import dev.izumi.appopsnext.root.RootAccess
 import android.os.Process
 import android.content.pm.PackageManager
 import dev.izumi.appopsnext.appops.AppOpsReadCapabilities
@@ -306,8 +314,33 @@ class AppOpsNextApplication : Application() {
         }
     }
 
+    /**
+     * Ends what runs with the current mode's privileges, saves [mode] and starts
+     * the app again, so every part of it picks the new mode up from the start.
+     */
+    fun switchWorkingMode(mode: WorkingMode) {
+        if (mode == PrivilegeAccess.mode) return
+        diagnosticLogRepository.info(
+            source = "Application",
+            message = "Switching working mode. from=${PrivilegeAccess.mode}, to=$mode",
+            tier = DiagnosticLogTier.IMPORTANT,
+        )
+        runCatching { newAppPolicyCoordinator.endWatcherForModeSwitch() }
+        runCatching { privilegedServiceClient.disconnect() }
+        WorkingModeStore.write(this, mode)
+        // A moment for the unbind transactions to leave before the process ends.
+        Handler(Looper.getMainLooper()).postDelayed({
+            startActivity(
+                Intent.makeRestartActivityTask(ComponentName(this, MainActivity::class.java)),
+            )
+            Runtime.getRuntime().exit(0)
+        }, MODE_SWITCH_RESTART_DELAY_MILLIS)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        PrivilegeAccess.init(this)
+        if (PrivilegeAccess.mode == WorkingMode.ROOT) RootAccess.start()
         val environment = DiagnosticEnvironmentCollector.collect(this)
         diagnosticLogRepository.info(
             source = "Application",
@@ -320,7 +353,8 @@ class AppOpsNextApplication : Application() {
                     "(API ${environment.apiLevel}), " +
                     "user=${environment.userHandle}, " +
                     "processUid=${environment.processUid}, " +
-                    "shizukuManager=${environment.shizukuManagerVersion}",
+                    "shizukuManager=${environment.shizukuManagerVersion}, " +
+                    "workingMode=${PrivilegeAccess.mode}",
             tier = DiagnosticLogTier.IMPORTANT,
         )
         newAppPolicyCoordinator.start()
@@ -334,5 +368,9 @@ class AppOpsNextApplication : Application() {
                 .filterIsInstance<PrivilegedServiceState.Connected>()
                 .collect { appOpsReadCapabilities.resolve() }
         }
+    }
+
+    private companion object {
+        const val MODE_SWITCH_RESTART_DELAY_MILLIS = 300L
     }
 }

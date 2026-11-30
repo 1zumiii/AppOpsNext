@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Root mode only: nothing else starts the app after a reboot there. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
@@ -44,7 +46,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Observes AppOps accesses through Shizuku while the user has the experimental monitor enabled." />
+                android:value="Observes AppOps accesses through Shizuku or root while the user has the experimental monitor enabled." />
         </service>
 
         <service
@@ -53,7 +55,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Watches AppOps mode changes through Shizuku for the settings the user chose to guard, while realtime guarding is enabled." />
+                android:value="Watches AppOps mode changes through Shizuku or root for the settings the user chose to guard, while realtime guarding is enabled." />
         </service>
 
         <service
@@ -65,7 +67,17 @@
                 android:value="Checks whether apps with user-requested temporary AppOps grants have left the screen, so the grants can be restored." />
         </service>
 
-        <!-- Woken by the install watcher running in Shizuku. Only the shell or root can send it. -->
+        <!-- Enabled only while the working mode is root. -->
+        <receiver
+            android:name=".privilege.RootBootReceiver"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Woken by the install watcher running in Shizuku or root. Only the shell or root can send it. -->
         <receiver
             android:name=".newapps.NewAppInstallReceiver"
             android:exported="true"
