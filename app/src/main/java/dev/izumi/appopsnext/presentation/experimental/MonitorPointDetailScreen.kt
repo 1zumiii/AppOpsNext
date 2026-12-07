@@ -6,12 +6,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -43,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.R
@@ -227,8 +230,19 @@ private fun <T> ChoiceRow(
         supportingContent = { Text(text = summary) },
         trailingContent = {
             Box {
-                TextButton(onClick = { open = true }, enabled = enabled) {
-                    Text(text = selected)
+                // Cap width so a long option wraps right-aligned instead of squeezing the title column.
+                TextButton(
+                    onClick = { open = true },
+                    enabled = enabled,
+                    modifier = Modifier.widthIn(max = CHOICE_BUTTON_MAX_WIDTH),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = selected,
+                        textAlign = TextAlign.End,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     choices.forEach { (label, value) ->
@@ -406,5 +420,6 @@ internal fun intervalFieldSeconds(minutes: String, seconds: String): Int? {
     return m * 60 + s
 }
 
+private val CHOICE_BUTTON_MAX_WIDTH = 144.dp
 private val FIELD_WIDTH = 104.dp
 private const val MAX_FIELD_DIGITS = 4
