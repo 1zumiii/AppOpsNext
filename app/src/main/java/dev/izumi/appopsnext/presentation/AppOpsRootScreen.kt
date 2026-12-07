@@ -135,6 +135,7 @@ fun AppOpsRootScreen(
     onSavedHistoryOperationChange: (String, Boolean) -> Unit,
     countSavedHistory: (SavedHistoryDateRange?) -> Int,
     onDeleteSavedHistory: (SavedHistoryDateRange?) -> Unit,
+    onExportSavedHistory: (Uri, (Boolean) -> Unit) -> Unit,
     onExportBackup: (Uri) -> Unit,
     onOpenBackup: (Uri) -> Unit,
     onConfirmBackupImport: () -> Unit,
@@ -394,6 +395,7 @@ fun AppOpsRootScreen(
             onSavedHistoryOperationChange = onSavedHistoryOperationChange,
             countSavedHistory = countSavedHistory,
             onDeleteSavedHistory = onDeleteSavedHistory,
+            onExportSavedHistory = onExportSavedHistory,
         )
         return
     }

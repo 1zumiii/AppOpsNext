@@ -84,6 +84,8 @@ internal fun AppOpListItem(
         stringResource(R.string.temporary_allow_option)
     } else null
     val context = LocalContext.current
+    val title = item.labelRes?.let { stringResource(it) } ?: item.operationName
+    var showChangedElsewhere by remember { mutableStateOf(false) }
     val usageDetails = AppOpUsageDetailsFormatter.format(
         rawDetails = item.details,
         stringResolver = { resourceId, arguments ->
@@ -116,8 +118,7 @@ internal fun AppOpListItem(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.labelRes?.let { stringResource(it) }
-                            ?: item.operationName,
+                        text = title,
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -154,7 +155,7 @@ internal fun AppOpListItem(
                     )
                 } else {
                     Text(
-                        text = temporaryModeLabel ?: currentMode?.let { modeLabel(it) } ?: item.mode,
+                        text = temporaryModeLabel ?: currentMode?.let { modeButtonLabel(it) } ?: item.mode,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -217,27 +218,31 @@ internal fun AppOpListItem(
                     }
                 }
             } else changeStatus?.let { status ->
-                AppOpChangeStatusText(status)
-                if (
-                    status is AppOpChangeStatus.ChangedElsewhere &&
-                    selectedForBatch == null
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (status.currentMode != null) {
-                            OutlinedButton(
-                                onClick = { onRestoreChange(status) },
-                                enabled = editEnabled && !isApplying,
-                            ) {
-                                Text(text = stringResource(R.string.app_op_change_restore))
-                            }
-                        }
-                        TextButton(
-                            onClick = onKeepCurrent,
+                if (status is AppOpChangeStatus.ChangedElsewhere) {
+                    // One line on the card, the choices in a sheet, so no language crowds the buttons.
+                    val inBatch = selectedForBatch != null
+                    AppOpChangeElsewhereRow(
+                        status = status,
+                        onClick = if (inBatch) null else ({ showChangedElsewhere = true }),
+                    )
+                    if (showChangedElsewhere && !inBatch) {
+                        AppOpChangeElsewhereSheet(
+                            title = title,
+                            status = status,
                             enabled = editEnabled && !isApplying,
-                        ) {
-                            Text(text = stringResource(R.string.app_op_change_keep))
-                        }
+                            onRestore = {
+                                showChangedElsewhere = false
+                                onRestoreChange(status)
+                            },
+                            onKeep = {
+                                showChangedElsewhere = false
+                                onKeepCurrent()
+                            },
+                            onDismiss = { showChangedElsewhere = false },
+                        )
                     }
+                } else {
+                    AppOpChangeStatusText(status)
                 }
             }
             usageDetails?.let { details ->
@@ -278,7 +283,7 @@ internal fun EditableModeMenu(
             Text(
                 text = stringResource(
                     R.string.app_detail_mode_button,
-                    displayLabel ?: modeLabel(currentMode),
+                    displayLabel ?: modeButtonLabel(currentMode),
                 ),
                 fontWeight = FontWeight.SemiBold,
             )
@@ -804,6 +809,14 @@ private fun RuntimePermissionRequiredDialog(
         },
     )
 }
+
+/**
+ * The mode as a row's button shows it. A long name in some language has a short
+ * form here, while the menu that button opens lists every mode by its full name.
+ */
+@Composable
+internal fun modeButtonLabel(mode: AppOpMode): String =
+    if (mode == AppOpMode.FOREGROUND) stringResource(R.string.app_op_mode_foreground_short) else modeLabel(mode)
 
 @Composable
 internal fun modeLabel(mode: AppOpMode): String =

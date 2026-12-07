@@ -15,6 +15,7 @@ import dev.izumi.appopsnext.update.UpdateChecker
 import dev.izumi.appopsnext.update.UpdateState
 import dev.izumi.appopsnext.history.ArchivedHistory
 import dev.izumi.appopsnext.history.HistoryArchiveProblem
+import dev.izumi.appopsnext.history.SavedHistoryCsv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +25,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 class SettingsViewModel(
@@ -129,6 +132,24 @@ class SettingsViewModel(
             archiveStore.countBetween(from, to)
         }
 
+    /** Writes every saved record to [uri] as CSV, then reports whether it worked. */
+    fun exportSavedHistory(uri: Uri, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val written = runCatching {
+                val text = withContext(Dispatchers.Default) {
+                    SavedHistoryCsv.write(archiveStore.contents.value.orEmpty(), ZoneId.systemDefault())
+                }
+                withContext(Dispatchers.IO) {
+                    val stream = getApplication<Application>().contentResolver
+                        .openOutputStream(uri, "wt")
+                        ?: throw IOException("No stream for $uri")
+                    stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                }
+            }.isSuccess
+            onDone(written)
+        }
+    }
+
     /** Null deletes everything. */
     fun deleteSavedHistory(range: SavedHistoryDateRange?) {
         viewModelScope.launch {
@@ -229,17 +250,22 @@ class SettingsViewModel(
         var count = 0
         var oldest = Long.MAX_VALUE
         var newest = Long.MIN_VALUE
+        val zoneId = ZoneId.systemDefault()
+        val daily = HashMap<LocalDate, Int>()
         archive.values.forEach { archived ->
             archived.events.forEach {
                 count++
                 oldest = minOf(oldest, it.event.accessTimeMillis)
                 newest = maxOf(newest, it.event.accessTimeMillis)
+                val day = Instant.ofEpochMilli(it.event.accessTimeMillis).atZone(zoneId).toLocalDate()
+                daily.merge(day, 1, Int::plus)
             }
         }
         return SavedHistorySummary(
             recordCount = count,
             oldestMillis = oldest.takeIf { count > 0 },
             newestMillis = newest.takeIf { count > 0 },
+            dailyCounts = daily,
             problem = problem,
         )
     }

@@ -1,5 +1,10 @@
 package dev.izumi.appopsnext.presentation.settings
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import dev.izumi.appopsnext.presentation.components.PageListBottomPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.presentation.components.AppBottomSheet
+import dev.izumi.appopsnext.presentation.components.DailyHeatmap
 import dev.izumi.appopsnext.presentation.components.LeadBoldText
 import dev.izumi.appopsnext.history.HistoryArchiveProblem
 import dev.izumi.appopsnext.history.HistoryArchiveRecorder
@@ -101,8 +107,23 @@ fun SavedHistoryScreen(
     onSavedHistoryOperationChange: (String, Boolean) -> Unit,
     countSavedHistory: (SavedHistoryDateRange?) -> Int,
     onDeleteSavedHistory: (SavedHistoryDateRange?) -> Unit,
+    onExportSavedHistory: (Uri, (Boolean) -> Unit) -> Unit,
 ) {
     val zoneId = remember { ZoneId.systemDefault() }
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(CSV_MIME_TYPE),
+    ) { uri ->
+        uri?.let {
+            onExportSavedHistory(it) { written ->
+                Toast.makeText(
+                    context,
+                    if (written) R.string.settings_saved_history_exported else R.string.settings_saved_history_export_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
     val saved = uiState.savedHistory
     val earliest = saved.oldestMillis?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
     val latest = LocalDate.now(zoneId)
@@ -238,6 +259,11 @@ fun SavedHistoryScreen(
                     summary = saved,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
+                OutlinedButton(
+                    onClick = { exportLauncher.launch("AppOpsNext-history-${LocalDate.now(zoneId)}.csv") },
+                    enabled = saved.recordCount > 0 && saved.problem != HistoryArchiveProblem.UNREADABLE,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) { Text(text = stringResource(R.string.settings_saved_history_export)) }
             }
             saved.problem?.let { problem ->
                 item {
@@ -267,6 +293,13 @@ fun SavedHistoryScreen(
             if (range != null && earliest != null) {
                 item {
                     SavedHistorySectionTitle(stringResource(R.string.settings_saved_history_date_range_section))
+                    DailyHeatmap(
+                        counts = saved.dailyCounts,
+                        dataStart = earliest,
+                        dataEnd = latest,
+                        highlight = range.start..range.end,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                    )
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         shape = RoundedCornerShape(18.dp),
@@ -487,6 +520,8 @@ private enum class DateEnd { START, END }
  * A null range means everything; the count is what the dialog promises to remove.
  * An unreadable file has no count to promise, only the file itself.
  */
+private const val CSV_MIME_TYPE = "text/csv"
+
 private data class Deletion(val range: SavedHistoryDateRange?, val count: Int, val unreadable: Boolean = false)
 
 /**

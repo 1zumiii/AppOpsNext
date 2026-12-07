@@ -1,5 +1,11 @@
 package dev.izumi.appopsnext.presentation.notifications
 
+import dev.izumi.appopsnext.presentation.app_detail.AppOpChangeElsewhereSheet
+import dev.izumi.appopsnext.presentation.app_detail.AppOpChangeElsewhereRow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.Box
 import dev.izumi.appopsnext.presentation.components.PageListBottomPadding
 import android.content.Intent
 import android.net.Uri
@@ -7,7 +13,6 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,9 +37,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,9 +55,7 @@ import dev.izumi.appopsnext.apps.model.InstalledApp
 import dev.izumi.appopsnext.batch.model.BatchOperationReport
 import dev.izumi.appopsnext.batch.model.BatchOperationTarget
 import dev.izumi.appopsnext.newapps.NewAppResult
-import dev.izumi.appopsnext.presentation.app_detail.AppOpChangeStatusText
 import dev.izumi.appopsnext.presentation.app_detail.AppOpDisplayCatalog
-import dev.izumi.appopsnext.presentation.app_detail.modeLabel
 import dev.izumi.appopsnext.presentation.components.EmptyStateContent
 import dev.izumi.appopsnext.presentation.components.AppIcon
 import dev.izumi.appopsnext.presentation.experimental.ExperimentalGroup
@@ -58,6 +64,7 @@ import dev.izumi.appopsnext.presentation.experimental.ExperimentalSectionTitle
 import dev.izumi.appopsnext.presentation.experimental.GuardEventRow
 import dev.izumi.appopsnext.update.UpdateState
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * What the app found while the user was elsewhere: settings it changed that
@@ -244,6 +251,7 @@ private fun ChangedSettingCard(
     val record = drift.status.record
     val shellName = AppOpNames.shellName(record.stableOperationName)
     val operationLabel = AppOpDisplayCatalog.labelResOf(shellName)?.let { stringResource(it) } ?: shellName
+    var showChoices by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -280,30 +288,25 @@ private fun ChangedSettingCard(
                     )
                 }
             }
-            AppOpChangeStatusText(
-                status = drift.status,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            drift.status.currentMode?.let { current ->
-                Text(
-                    text = stringResource(R.string.notifications_current_mode, modeLabel(current)),
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
+            // One line on the card, the choices in a sheet, as on the app's own page.
+            Box(modifier = Modifier.padding(top = 8.dp)) {
+                AppOpChangeElsewhereRow(status = drift.status, onClick = { showChoices = true })
             }
-            FlowRow(
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (drift.status.currentMode != null) {
-                    OutlinedButton(onClick = onRestore, enabled = !busy) {
-                        Text(stringResource(R.string.app_op_change_restore))
-                    }
-                }
-                TextButton(onClick = onKeep, enabled = !busy) {
-                    Text(stringResource(R.string.app_op_change_keep))
-                }
+            if (showChoices) {
+                AppOpChangeElsewhereSheet(
+                    title = operationLabel,
+                    status = drift.status,
+                    enabled = !busy,
+                    onRestore = {
+                        showChoices = false
+                        onRestore()
+                    },
+                    onKeep = {
+                        showChoices = false
+                        onKeep()
+                    },
+                    onDismiss = { showChoices = false },
+                )
             }
         }
     }
@@ -354,17 +357,18 @@ private fun NewAppResultRow(result: NewAppResult, onOpen: () -> Unit) {
         },
         headlineContent = { Text(result.appLabel) },
         supportingContent = {
+            val template = LocalContext.current.resources.getString(R.string.new_app_policy_notification_result)
+            val locale = LocalConfiguration.current.locales[0]
+            val errorColor = MaterialTheme.colorScheme.error
             Text(
-                text = stringResource(
-                    R.string.new_app_policy_notification_result,
-                    result.successCount,
-                    result.failureCount,
+                text = highlightFailureClause(
+                    template = template,
+                    successCount = result.successCount,
+                    failureCount = result.failureCount,
+                    locale = locale,
+                    highlight = SpanStyle(color = errorColor),
                 ),
-                color = if (result.failureCount > 0) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         trailingContent = {
@@ -392,6 +396,34 @@ private fun AppOpChangeDrift.restoreTarget() = BatchOperationTarget(
     requestedMode = status.record.recordedMode,
     userId = app.userId,
 )
+
+/**
+ * Formats "%1$d succeeded, %2$d failed" and colors only the failure clause: from
+ * the second argument to the next comma, in whatever order the language puts them.
+ */
+internal fun highlightFailureClause(
+    template: String,
+    successCount: Int,
+    failureCount: Int,
+    locale: Locale,
+    highlight: SpanStyle,
+): AnnotatedString {
+    fun format(part: String) = String.format(locale, part, successCount, failureCount)
+    val full = format(template)
+    val argument = template.indexOf(FAILURE_ARGUMENT)
+    if (failureCount <= 0 || argument < 0) return AnnotatedString(full)
+    val clauseEnd = template.indexOfAny(CLAUSE_SEPARATORS, startIndex = argument)
+        .takeIf { it >= 0 } ?: template.length
+    val start = format(template.substring(0, argument)).length
+    val end = start + format(template.substring(argument, clauseEnd)).length
+    return buildAnnotatedString {
+        append(full)
+        addStyle(highlight, start, end)
+    }
+}
+
+private const val FAILURE_ARGUMENT = "%2${'$'}d"
+private val CLAUSE_SEPARATORS = charArrayOf(',', '，', '、', ';', '；')
 
 private const val MAX_GUARD_EVENTS = 20
 private const val MAX_NEW_APP_RESULTS = 10

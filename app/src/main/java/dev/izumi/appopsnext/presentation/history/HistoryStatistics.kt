@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.presentation.history
 
+import dev.izumi.appopsnext.history.AppOpsHistoryRepository
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,6 +46,30 @@ object HistoryStatistics {
                 count = countsByDate[date] ?: 0,
             )
         }
+    }
+
+    /** Accesses per local day across every permission, for the overview heatmap. */
+    fun accessesByDay(
+        permissions: List<PermissionHistory>,
+        zoneId: ZoneId,
+    ): Map<LocalDate, Int> = permissions
+        .flatMap { it.events }
+        .filter { it.event.accessCount > 0 }
+        .groupingBy { Instant.ofEpochMilli(it.event.accessTimeMillis).atZone(zoneId).toLocalDate() }
+        .fold(0) { total, event -> total + event.event.accessCount }
+
+    /**
+     * The first day the heatmap has data for: the system's 30-day window, or the
+     * oldest saved record when saving reaches further back.
+     */
+    fun heatmapStart(
+        today: LocalDate,
+        counts: Map<LocalDate, Int>,
+        savingIndividualRecords: Boolean,
+    ): LocalDate {
+        val window = today.minusDays(AppOpsHistoryRepository.HISTORY_WINDOW_DAYS - 1L)
+        val oldest = counts.keys.minOrNull()
+        return if (savingIndividualRecords && oldest != null) minOf(window, oldest) else window
     }
 
     private const val DEFAULT_DAY_COUNT = 7

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.AppOpsNextApplication
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.appops.changes.AppOpChangeRecords
+import dev.izumi.appopsnext.appops.changes.AppOpChangeStatus
 import dev.izumi.appopsnext.appops.model.AppOpEntry
 import dev.izumi.appopsnext.appops.model.AppOpNames
 import androidx.compose.runtime.rememberCoroutineScope
@@ -397,12 +398,23 @@ private fun ReadyContent(
         (selectedBatchKeys - eligibleKeys).forEach { onBatchSelectionChange(it, false) }
     }
     val favorites = rememberFavoriteOperations()
-    // Searching shows plain matches. Otherwise frequently used operations come first.
-    val (favoriteRows, otherRows) = remember(displayItems, favorites.favorites, searchQuery) {
+    val statusOf = { item: AppOpDisplayItem ->
+        AppOpChangeRecords.status(
+            packageRecords = packageChanges,
+            operationName = item.operationName,
+        ) { scope -> entries.modeAt(item.operationName, scope) }
+    }
+    // Searching shows plain matches. Otherwise settings changed outside AppOpsNext
+    // come first, as they need an answer, then frequently used operations.
+    val attentionRows = remember(displayItems, packageChanges, entries, searchQuery) {
+        if (searchQuery.isNotBlank()) emptyList()
+        else displayItems.filter { statusOf(it) is AppOpChangeStatus.ChangedElsewhere }
+    }
+    val (favoriteRows, otherRows) = remember(displayItems, attentionRows, favorites.favorites, searchQuery) {
         if (searchQuery.isNotBlank()) {
             emptyList<AppOpDisplayItem>() to displayItems
         } else {
-            FavoriteOperations.split(displayItems, favorites.favorites, AppOpDisplayItem::operationName)
+            FavoriteOperations.split(displayItems - attentionRows.toSet(), favorites.favorites, AppOpDisplayItem::operationName)
         }
     }
     val operationRow: @Composable (AppOpDisplayItem) -> Unit = { item ->
@@ -438,10 +450,7 @@ private fun ReadyContent(
                         requestedMode,
                     )
                 },
-                changeStatus = AppOpChangeRecords.status(
-                    packageRecords = packageChanges,
-                    operationName = item.operationName,
-                ) { scope -> entries.modeAt(item.operationName, scope) },
+                changeStatus = statusOf(item),
                 temporaryAllow = temporaryAllow,
                 onRevokeTemporaryAllow = {
                     if (temporaryAllow != null) temporaryAllowController.revoke(temporaryAllow)
@@ -526,6 +535,20 @@ private fun ReadyContent(
                         )
                     }
                 } else {
+                    if (attentionRows.isNotEmpty()) {
+                        item(key = "header:attention") {
+                            MainPageSectionTitle(
+                                text = stringResource(R.string.app_detail_section_attention),
+                                horizontalPadding = 4.dp,
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = attentionRows,
+                        key = { index, item -> rowKey(index, item) },
+                    ) { _, item ->
+                        Box(modifier = if (rowsHaveOwnKeys) Modifier.animateItem() else Modifier) { operationRow(item) }
+                    }
                     if (favoriteRows.isNotEmpty()) {
                         item(key = "header:favorites") {
                             MainPageSectionTitle(
@@ -540,7 +563,7 @@ private fun ReadyContent(
                     ) { _, item ->
                         Box(modifier = if (rowsHaveOwnKeys) Modifier.animateItem() else Modifier) { operationRow(item) }
                     }
-                    if (favoriteRows.isNotEmpty() && otherRows.isNotEmpty()) {
+                    if ((favoriteRows.isNotEmpty() || attentionRows.isNotEmpty()) && otherRows.isNotEmpty()) {
                         item(key = "header:rest") {
                             MainPageSectionTitle(
                                 text = stringResource(R.string.favorite_section_rest),

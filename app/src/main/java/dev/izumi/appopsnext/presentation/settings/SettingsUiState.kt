@@ -1,6 +1,7 @@
 package dev.izumi.appopsnext.presentation.settings
 
 import dev.izumi.appopsnext.history.HistoryArchiveProblem
+import java.time.LocalDate
 import dev.izumi.appopsnext.history.HistoryArchiveRecorder
 import dev.izumi.appopsnext.history.HistoryArchiveStore
 import dev.izumi.appopsnext.settings.AppLanguage
@@ -39,6 +40,8 @@ data class SavedHistorySummary(
     val recordCount: Int = 0,
     val oldestMillis: Long? = null,
     val newestMillis: Long? = null,
+    /** Saved records per local day, for the heatmap above the deletion range. */
+    val dailyCounts: Map<LocalDate, Int> = emptyMap(),
     /** Past this many records the oldest are removed. */
     val capacity: Int = HistoryArchiveStore.MAX_EVENTS,
     val problem: HistoryArchiveProblem? = null,

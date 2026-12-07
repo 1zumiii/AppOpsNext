@@ -174,6 +174,10 @@
     <string name="app_op_change_elsewhere_unknown">В последний раз AppOpsNext установил «%1$s». Текущий режим не распознан.</string>
     <string name="app_op_change_restore">Вернуть прежнее</string>
     <string name="app_op_change_keep">Оставить текущее</string>
+    <string name="app_op_change_differs">Возможно, изменено извне</string>
+    <string name="app_op_change_differs_unknown">Текущий режим не распознан</string>
+    <string name="app_op_change_current_label">Текущая настройка</string>
+    <string name="app_op_change_current_unknown">Не распознан</string>
     <string name="notifications_title">Уведомления</string>
     <string name="notifications_empty">Нет уведомлений</string>
     <string name="notifications_empty_detail">Здесь появляются настройки разрешений, изменённые вне AppOpsNext, события защиты, результаты правил для новых приложений и новые версии.</string>
@@ -184,11 +188,11 @@
     <string name="notifications_changed_summary">Эти разрешения отличаются от последних настроек, применённых в AppOpsNext. Восстановите их или оставьте текущие.</string>
     <string name="notifications_restore_all">Восстановить все</string>
     <string name="notifications_restore_title">Восстановить последние настройки AppOpsNext</string>
-    <string name="notifications_current_mode">Сейчас «%1$s»</string>
     <string name="notifications_operation_in_user">%1$s · Пользователь %2$d</string>
     <string name="notifications_guard_section">События защиты</string>
     <string name="notifications_new_app_clear">Очистить</string>
     <string name="app_op_mode_foreground">Только на переднем плане</string>
+    <string name="app_op_mode_foreground_short">Передний план</string>
     <string name="app_op_mode_ask">Спрашивать</string>
     <string name="action_apply">Применить изменения</string>
     <string name="action_cancel">Отмена</string>
@@ -277,7 +281,7 @@
     <string name="history_range_today">Сегодня</string>
     <string name="history_range_week">7 дней</string>
     <string name="history_range_month">30 дней</string>
-    <string name="history_range_all">Всё время</string>
+    <string name="history_range_all">Всё</string>
     <string name="settings_save_history">Сохранять записи истории</string>
     <string name="settings_save_history_short">Хранить отдельные записи на устройстве</string>
     <string name="settings_save_history_detail">Android хранит отдельные записи 7 дней. Сохранение позволяет оставить их доступными дольше.</string>
@@ -289,6 +293,9 @@
     <string name="settings_saved_history_count">Сохранено: %1$d</string>
     <string name="settings_saved_history_range">%1$s – %2$s</string>
     <string name="settings_saved_history_usage">Записей: %1$s из %2$s · %3$s</string>
+    <string name="settings_saved_history_export">Экспорт записей</string>
+    <string name="settings_saved_history_exported">Записи экспортированы</string>
+    <string name="settings_saved_history_export_failed">Не удалось экспортировать записи</string>
     <string name="settings_saved_history_nearly_full">Почти заполнено. По достижении лимита самые старые записи будут удаляться.</string>
     <string name="settings_saved_history_empty">Нет сохранённых записей</string>
     <string name="settings_saved_history_entry">Сохранение истории</string>
@@ -908,6 +915,7 @@
     <string name="backup_import_failed">Не удалось восстановить из копии</string>
     <string name="favorite_section_title">Часто используемые</string>
     <string name="favorite_section_rest">Все</string>
+    <string name="app_detail_section_attention">Требует внимания</string>
     <string name="favorite_add">Добавить в часто используемые</string>
     <string name="favorite_remove">Убрать из часто используемых</string>
     <string name="favorite_hint_title">Часто используемые разрешения</string>

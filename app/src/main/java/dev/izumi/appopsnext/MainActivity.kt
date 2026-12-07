@@ -205,6 +205,8 @@ class MainActivity : ComponentActivity() {
                         settingsViewModel::countSavedHistory,
                     onDeleteSavedHistory =
                         settingsViewModel::deleteSavedHistory,
+                    onExportSavedHistory =
+                        settingsViewModel::exportSavedHistory,
                     onExportBackup = settingsViewModel::exportBackup,
                     onOpenBackup = settingsViewModel::openBackup,
                     onConfirmBackupImport =

@@ -82,6 +82,8 @@ import dev.izumi.appopsnext.presentation.components.MainPageEntryIcon
 import dev.izumi.appopsnext.presentation.components.MainPageChevron
 import java.text.DateFormat
 import java.text.NumberFormat
+import dev.izumi.appopsnext.presentation.components.DailyHeatmap
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
@@ -156,6 +158,17 @@ fun HistoryOverviewScreen(
                 },
             )
         }
+        // The heatmap covers every day with data, whatever range the cards show.
+        val heatmap = remember(uiState) {
+            val zoneId = ZoneId.systemDefault()
+            val today = LocalDate.now(zoneId)
+            val counts = HistoryStatistics.accessesByDay(uiState.permissions, zoneId)
+            HistoryHeatmapData(
+                counts = counts,
+                start = HistoryStatistics.heatmapStart(today, counts, uiState.saveIndividualHistory),
+                end = today,
+            )
+        }
         PullToRefreshBox(
             isRefreshing = uiState.isLoading,
             onRefresh = onRefresh,
@@ -165,6 +178,7 @@ fun HistoryOverviewScreen(
         ) {
             HistoryOverviewContent(
                 uiState = rangedState,
+                heatmap = heatmap,
                 timeRange = timeRange,
                 onTimeRangeChange = onTimeRangeChange,
                 onPermissionSelected = onPermissionSelected,
@@ -199,6 +213,7 @@ fun HistoryOverviewScreen(
 @Composable
 private fun HistoryOverviewContent(
     uiState: HistoryUiState,
+    heatmap: HistoryHeatmapData,
     timeRange: HistoryTimeRange,
     onTimeRangeChange: (HistoryTimeRange) -> Unit,
     onPermissionSelected: (HistoryPermission) -> Unit,
@@ -410,6 +425,14 @@ private fun HistoryOverviewContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                item {
+                    DailyHeatmap(
+                        counts = heatmap.counts,
+                        dataStart = heatmap.start,
+                        dataEnd = heatmap.end,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
                 }
                 item {
                     MainPageSectionTitle(
@@ -1245,3 +1268,9 @@ private const val HISTORY_DRAG_SCROLL_EDGE_PX = 96
 private const val HISTORY_DRAG_SCROLL_STEP_PX = 24f
 
 private val ForegroundUidStates = setOf("top", "fg", "fgs")
+
+private data class HistoryHeatmapData(
+    val counts: Map<LocalDate, Int>,
+    val start: LocalDate,
+    val end: LocalDate,
+)

@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.presentation.templates
 
+import dev.izumi.appopsnext.presentation.app_detail.modeButtonLabel
 import dev.izumi.appopsnext.presentation.components.AppDropdownMenuItem
 import dev.izumi.appopsnext.presentation.components.AppDropdownMenu
 import android.Manifest
@@ -430,13 +431,12 @@ private fun NewAppPolicyCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Wraps instead of cutting off: the built-in name runs long in some languages.
                 Text(
                     text = templateDisplayName(template),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = mainPageHeadingWeight(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 IconButton(onClick = onEdit) {
                     Icon(
@@ -998,7 +998,7 @@ private fun ModeMenu(
             Text(
                 text = stringResource(
                     R.string.template_dropdown_button,
-                    modeLabel(mode),
+                    modeButtonLabel(mode),
                 ),
                 fontWeight = FontWeight.SemiBold,
             )

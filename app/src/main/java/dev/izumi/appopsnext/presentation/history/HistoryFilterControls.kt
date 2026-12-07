@@ -49,7 +49,14 @@ fun HistoryFilterBar(
                 selected = option == range,
                 onClick = { onRangeChange(option) },
                 shape = SegmentedButtonDefaults.itemShape(index, ranges.size),
-                label = { Text(text = stringResource(option.labelRes())) },
+                // One line in every language, so a long label cannot make its segment taller.
+                label = {
+                    Text(
+                        text = stringResource(option.labelRes()),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
         }
     }

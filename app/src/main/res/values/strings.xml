@@ -176,6 +176,10 @@
     <string name="app_op_change_elsewhere_unknown">AppOpsNext last set this to %1$s. The current mode is not recognized.</string>
     <string name="app_op_change_restore">Restore previous</string>
     <string name="app_op_change_keep">Keep current</string>
+    <string name="app_op_change_differs">May have been changed elsewhere</string>
+    <string name="app_op_change_differs_unknown">Current mode not recognized</string>
+    <string name="app_op_change_current_label">Current setting</string>
+    <string name="app_op_change_current_unknown">Not recognized</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_empty">No notifications</string>
     <string name="notifications_empty_detail">Permission settings changed outside AppOpsNext, guard events, new app policy results and new versions appear here.</string>
@@ -186,11 +190,11 @@
     <string name="notifications_changed_summary">These permissions differ from the last settings applied by AppOpsNext. Restore those settings or keep the current ones.</string>
     <string name="notifications_restore_all">Restore all</string>
     <string name="notifications_restore_title">Restore the last AppOpsNext settings</string>
-    <string name="notifications_current_mode">Now “%1$s”</string>
     <string name="notifications_operation_in_user">%1$s · User %2$d</string>
     <string name="notifications_guard_section">Guard events</string>
     <string name="notifications_new_app_clear">Clear</string>
     <string name="app_op_mode_foreground">Foreground only</string>
+    <string name="app_op_mode_foreground_short">Foreground only</string>
     <string name="app_op_mode_ask">Ask</string>
     <string name="action_apply">Apply changes</string>
     <string name="action_cancel">Cancel</string>
@@ -292,6 +296,9 @@
     <string name="settings_saved_history_count">%1$d saved</string>
     <string name="settings_saved_history_range">%1$s – %2$s</string>
     <string name="settings_saved_history_usage">%1$s of %2$s records · %3$s</string>
+    <string name="settings_saved_history_export">Export records</string>
+    <string name="settings_saved_history_exported">Records exported</string>
+    <string name="settings_saved_history_export_failed">Export failed</string>
     <string name="settings_saved_history_nearly_full">Nearly full. Once the limit is reached, the oldest records are removed.</string>
     <string name="settings_saved_history_empty">No saved records</string>
     <string name="settings_saved_history_entry">History persistence</string>
@@ -892,6 +899,7 @@
     <string name="backup_import_failed">Could not import the backup</string>
     <string name="favorite_section_title">Frequently used</string>
     <string name="favorite_section_rest">All</string>
+    <string name="app_detail_section_attention">Needs attention</string>
     <string name="favorite_add">Add to frequently used</string>
     <string name="favorite_remove">Remove from frequently used</string>
     <string name="favorite_hint_title">Frequently used permissions</string>

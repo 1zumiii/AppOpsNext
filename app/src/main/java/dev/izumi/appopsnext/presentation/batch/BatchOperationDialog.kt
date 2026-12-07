@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.izumi.appopsnext.presentation.app_detail.modeButtonLabel
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.presentation.components.AppBottomSheet
 import dev.izumi.appopsnext.appops.command.AppOpMode
@@ -129,7 +130,7 @@ fun BatchOperationDialog(
                                         Text(operationLabel(target.stableOperationName))
                                     }
                                 },
-                                trailingContent = { Text(modeLabel(target.requestedMode)) },
+                                trailingContent = { Text(modeButtonLabel(target.requestedMode)) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             )
                         }

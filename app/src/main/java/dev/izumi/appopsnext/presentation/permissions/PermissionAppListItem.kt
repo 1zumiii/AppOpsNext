@@ -29,7 +29,7 @@ import dev.izumi.appopsnext.apps.AppSortOrder
 import dev.izumi.appopsnext.apps.model.InstalledApp
 import dev.izumi.appopsnext.presentation.app_detail.AppOpChangeStatusText
 import dev.izumi.appopsnext.presentation.app_detail.EditableModeMenu
-import dev.izumi.appopsnext.presentation.app_detail.modeLabel
+import dev.izumi.appopsnext.presentation.app_detail.modeButtonLabel
 import dev.izumi.appopsnext.presentation.components.AppIcon
 
 /**
@@ -147,7 +147,7 @@ internal fun PermissionAppListItem(
                     modes = AppOpMode.choicesFor(operation, state.mode),
                 )
                 else -> Text(
-                    text = state.mode?.let { modeLabel(it) } ?: state.rawMode,
+                    text = state.mode?.let { modeButtonLabel(it) } ?: state.rawMode,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge,
                 )
