@@ -1,16 +1,45 @@
 # Privileged backends
 
-AppOpsNext needs a process running with Android's shell identity to read and
-write system AppOps. Shizuku supplies that identity, while AppOpsNext owns the
-command protocol and backend selection.
+AppOpsNext needs a process running with Android's shell or root identity to
+read and write system AppOps. Shizuku (or Sui) or `su` supplies that identity,
+depending on the working mode, while AppOpsNext owns the command protocol and
+backend selection.
+
+## Working modes
+
+The user picks the mode under **Settings → Connection**. It is stored in shared
+preferences and fixed for the life of the process: switching ends the install
+watcher and the backend of the old mode, saves the new mode and restarts the
+app. Every privileged call goes through `PrivilegeAccess`, which dispatches on
+the mode.
+
+| Need | Shizuku mode | Root mode |
+| --- | --- | --- |
+| Identity | Shell UID 2000, or root under Sui | UID 0 from `su` |
+| Native daemon launch | Shizuku remote process | `su -c exec …` |
+| Daemon directory | `/data/local/tmp/appopsnext` | `/data/local/tmp/appopsnext-root` |
+| Binder calls (reads, monitor, guard) | `ShizukuBinderWrapper` | `RootBridgeService` forwards each transaction from libsu's root process |
+| Fallback AppOps service | Shizuku UserService | libsu `RootService` |
+| Install watcher | Shizuku daemon UserService | libsu `RootService` in daemon mode |
+| Start after reboot | Shizuku wakes the app | `RootBootReceiver`, enabled only in root mode |
+
+Sui serves the Shizuku API. `ShizukuProvider` initializes it automatically, so
+Sui needs no mode of its own and is only labelled differently on screen.
+
+In root mode the app asks for root at process start. The connection is ready
+once `RootBridgeService` is bound. If the root process ends while root is still
+granted, the bridge is bound again up to three times before the state reports a
+failure.
+
+Root mode has not yet been tested on a rooted device.
 
 ## Selection order
 
 1. The bundled native daemon is installed and started through Shizuku's remote
-   process bridge. Runtime requests use private stdin/stdout pipes and do not
+   process bridge, or through `su` in root mode. Runtime requests use private stdin/stdout pipes and do not
    depend on a UserService connection callback.
 2. If native startup or its handshake fails, AppOpsNext automatically tries the
-   Shizuku UserService backend.
+   fallback service: a Shizuku UserService, or a libsu root service in root mode.
 3. If both paths fail, privileged features remain unavailable and diagnostics
    preserve the failing backend and event details.
 
@@ -178,27 +207,11 @@ does not establish whether Android 16, HyperOS, Shizuku, or their interaction is
 responsible. Do not encode an OEM-specific workaround without reproducible
 evidence.
 
-## External ADB daemon decision
+## Modes not supported
 
-A manually started daemon that does not use Shizuku is intentionally not
-implemented. It would still require ADB, wireless debugging, or root to obtain
-the shell identity, and would add a startup command, daemon discovery and
-authentication, lifecycle recovery, protocol versioning, and multi-user
-handling. Users would normally need to repeat startup after every reboot.
-
-That extra path does not address the observed failure: Shizuku can already
-start the native daemon on the affected device. A fully Shizuku-independent
-app cannot grant itself shell privileges; "independent" would only move the
-external bootstrap responsibility to ADB or root.
-
-Reconsider an external ADB transport only when evidence shows at least one of
-these conditions:
-
-- Shizuku can no longer expose its remote-process bridge on a supported device.
-- Both the native bootstrap and UserService fail while the same AppOps commands
-  work from an ADB shell.
-- Reproducible affected-device testing justifies the additional installation,
-  authentication, lifecycle, and multi-user surface.
-
-Until then, native-through-Shizuku plus UserService fallback is the supported
-backend strategy.
+- **`pm grant`:** only development permissions such as `GET_APP_OPS_STATS` can
+  be granted this way. `MANAGE_APP_OPS_MODES` and the watch permissions are
+  signature-level, so writes and monitoring would be impossible.
+- **Device owner, Dhizuku, DSM and delegated admins:** a profile owner can set
+  AppOps modes for its own user, but these modes lack history, monitoring and
+  permission flags, which much of the app depends on.

@@ -27,7 +27,11 @@ Android code lives under `app/src/main/java/dev/izumi/appopsnext/`.
 - `settings`: Preferences DataStore and typed user settings.
 - `model`, `ui`: app-wide data models and the Compose theme.
 
-The `shizuku` package owns privileged-process lifecycle only. The
+The `privilege` package holds the working mode (Shizuku or root) and
+`PrivilegeAccess`, the single entry point for privileged calls: readiness,
+binder forwarding, process launch, and binding the fallback service and the
+install watcher. The `root` package holds the libsu root services behind root
+mode. The `shizuku` package owns privileged-process lifecycle only. The
 `nativebackend` package isolates the deprecated Shizuku remote-process
 bootstrap surface and the versioned daemon protocol. The `appops` package owns
 command construction, execution results, parsing, and repository state. The
@@ -39,8 +43,9 @@ request-and-response pipe, so it registers them directly against the AppOps
 service through a forwarded binder call and keeps that dependency to itself.
 Its registry checks use `PrivilegedAppOpsGateway.getWatchers()` after registration
 and every five minutes. A check requires each successfully registered callback
-kind to have one unrestricted row under Shizuku's UID covering all selected
-operations. This is corroboration, not unique ownership: another Shizuku client
+kind to have one unrestricted row under the privileged UID (shell under Shizuku, 0 under
+root) covering all selected
+operations. This is corroboration, not unique ownership: another privileged client
 may own a matching registration, and a matching set cannot prove individual
 code-to-name mappings or callback delivery.
 Unsupported dumps remain unconfirmed and can be explicitly accepted by the user.
@@ -128,13 +133,15 @@ HomeViewModel
     -> /system/bin/cmd appops
 ```
 
-Shizuku launches the native daemon as shell UID 2000, but it does not use the
+In root mode `su` launches the same daemon as UID 0 from its own directory,
+`/data/local/tmp/appopsnext-root`, so files written by root never block a later
+install under Shizuku. Shizuku launches the native daemon as shell UID 2000, but it does not use the
 UserService/app_process loading path. One remote process installs the bundled
 ELF atomically under `/data/local/tmp`; a second process runs it with private
 stdin/stdout pipe file descriptors. Those unenumerable pipes are the IPC
 capability, so no TCP port, Unix-domain socket, or command-line secret is
 exposed. The UserService backend remains a fallback when native bootstrap is
-unavailable. Backend selection, device evidence, and the external-ADB decision
+unavailable. Backend selection, working modes, and device evidence
 are recorded in [Privileged backends](PRIVILEGED_BACKENDS.md).
 
 Both the app and daemon validate package names, operation names, modes, and

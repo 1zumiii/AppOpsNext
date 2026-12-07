@@ -4,7 +4,8 @@
 
 AppOpsNext helps protect your privacy with finer control over app permissions,
 access history, and live monitoring. It runs through
-[Shizuku](https://shizuku.rikka.app/) without root and helps answer four questions:
+[Shizuku](https://shizuku.rikka.app/) without root, or directly with root, and
+helps answer four questions:
 
 - **Settings:** What have I allowed?
 - **Activity:** Which apps are accessing what?
@@ -50,9 +51,9 @@ Official APKs are published **ONLY** on GitHub Releases. No guarantee is made fo
 | AppOps | Inspect package and UID modes, search operations by localized or system name, and verify changes by reading them back. A permission that still has the mode AppOpsNext set shows Changed by AppOpsNext. After something else changes the setting, restore the previous setting or keep the current one. On MIUI and HyperOS, the list includes the private operations that the device reports. The operations that the security center asks about can use the Ask mode. |
 | In-app notifications | See the permissions whose current setting is different from the one AppOpsNext last set. Restore one item or all items, or keep the current setting. The page also shows new app rule results, Setting guard events and new versions. AppOpsNext compares the settings when it opens, when it returns to the foreground and when the records change. It does not compare while it is closed. |
 | Templates and batches | Create reusable rules, reorder them, apply a template to multiple apps, or change several operations in one app. Multi-select lists offer Select all for the items shown. Batch confirmations list the target mode and the items to change. After a batch finishes, run its failed changes again. When Setting guard is on, a template batch can also guard the settings it applied. |
-| Newly installed apps | Opt in to automatic template application and inspect saved per-rule results. With Apply right after install, a process kept in Shizuku watches for installs, so the template applies without opening AppOpsNext. A periodic background check handles anything missed. With Restore settings after reinstall, AppOpsNext keeps the change records of a removed app for 30 days and restores its settings when the app is installed again. |
-| History | Explore permission distribution, app statistics, and timelines by day range and app; choose and reorder the operations you follow. Optionally keep individual records past the seven days Android retains. |
-| Settings and diagnostics | Switch between English, Simplified Chinese, or the system language. Choose a theme: follow system, light, or dark. Inspect connection status and diagnostic reports. When a newer release is available, a yellow dot appears next to the version on About AppOpsNext. |
+| Newly installed apps | Opt in to automatic template application and inspect saved per-rule results. With Apply right after install, a process kept in Shizuku or root watches for installs, so the template applies without opening AppOpsNext. A periodic background check handles anything missed. With Restore settings after reinstall, AppOpsNext keeps the change records of a removed app for 30 days and restores its settings when the app is installed again. |
+| History | Explore permission distribution, app statistics, and timelines by day range and app; choose and reorder the operations you follow. A daily heatmap shows how accesses spread over the weeks. Optionally keep individual records past the seven days Android retains, and export them as CSV. |
+| Settings and diagnostics | Switch between English, Simplified Chinese, Russian, or the system language. Choose a theme: follow system, light, or dark. Inspect connection status and diagnostic reports. When a newer release is available, a yellow dot appears next to the version on About AppOpsNext. |
 | Backup and migration | Export templates, preferences, the access monitor selection, your own monitor templates, and Setting guard rules to a file. An import shows a preview of the changes and applies them only after you confirm. |
 | Advanced features | Watch chosen operations for chosen apps, with per-point reporting intervals, outcome filters and off-screen-only reporting. Notification permission is required for alerts. A registry check reports confirmed or unconfirmed coverage. A monitor log keeps every reported access, allowed or refused, whatever the notification settings. A monitor template holds a set of permissions with their monitor settings, and you can apply it to several apps at one time. On MIUI and HyperOS, the monitor can try to watch the private permissions of the system, which is not verified. Setting guard checks guarded settings hourly or in real time, and each rule can restore its target mode automatically, after an optional delay or after you leave the app. Each rule has a limit on restore attempts in 24 hours, 3 by default, which you can change. Stop background work turns off the access monitor and stops the install watcher in one step. Also inspect a snapshot of processes registered for permission mode changes. |
 
@@ -62,23 +63,32 @@ Official APKs are published **ONLY** on GitHub Releases. No guarantee is made fo
 
 - **Android 15 or later** (API 35+). Android 13 and 14 (API 33 and 34) should
   work, but few devices have been tested.
-- **Shizuku 13 or later**, running and authorized for AppOpsNext.
+- One of these, granted to AppOpsNext:
+  - **Shizuku 13 or later**, or **Sui**, which serves the same API on rooted devices.
+  - **Root** through a root manager such as Magisk or KernelSU.
 - The bundled native backend targets **ARM64**. Other CPU architectures have
   not been verified.
 
 Root is not required when Shizuku is started through ADB or wireless debugging.
-AppOpsNext still needs Shizuku for privileged operations.
 
-1. Install and start [Shizuku](https://shizuku.rikka.app/).
+1. Install and start [Shizuku](https://shizuku.rikka.app/). Skip this step on a
+   rooted device that uses Sui or root mode.
 2. Download the APK from the
    [latest release](https://github.com/1zumiii/AppOpsNext/releases/latest) and install it.
-3. Open AppOpsNext and grant access when Shizuku prompts you.
+3. Open AppOpsNext and grant access when Shizuku or Sui prompts you.
 4. Choose an app, select an operation, and review the confirmation before applying a change.
+
+To use root without Shizuku, open **Settings → Connection**, set **Working mode**
+to **Root**, and allow AppOpsNext in the root manager. The app restarts when the
+mode changes. In root mode, AppOpsNext starts after a reboot by itself, and the
+features that were turned on resume once root is granted again. Root mode has
+not yet been tested on a rooted device.
 
 Use **Templates** for reusable rules and **History** to review system records.
 Automatic template application for newly installed apps is optional; configure
-its rules before enabling it. Apply right after install needs Shizuku to be
-running, and its process starts again when Shizuku restarts. The first reconciliation establishes an existing-app
+its rules before enabling it. Apply right after install needs Shizuku or root
+to be available, and its process starts again when Shizuku restarts or the device
+reboots in root mode. The first reconciliation establishes an existing-app
 baseline; it does not retroactively apply the template to every installed app.
 
 For updates, install the new release APK over the existing app to retain its
@@ -142,7 +152,8 @@ individual records):
   beyond them, which can be slightly high because Android may merge accesses
   into one record.
 - Up to 100,000 records are kept, oldest removed first. They stay on the device,
-  are excluded from backup, and can be deleted by date range or all at once.
+  are excluded from backup, can be exported as CSV, and can be deleted by date
+  range or all at once.
 - A saved file that cannot be read, for example after a downgrade, is left as
   it is and saving pauses until it is deleted, rather than being overwritten.
 
@@ -216,8 +227,9 @@ entirely your decision.
 ## Troubleshooting
 
 - **Cannot connect:** confirm Shizuku is running and AppOpsNext is authorized,
-  then check **Settings → Connection**. The app tries its
-  bundled native backend first and Shizuku UserService if native startup fails.
+  or in root mode that the root manager allows AppOpsNext, then check
+  **Settings → Connection**. The app tries its bundled native backend first and
+  a fallback service if native startup fails.
 - **A mode will not apply:** check the Android runtime permission and the
   reported verification result. Some system restrictions cannot be overridden
   through AppOps. On some Android 16 devices, you can set runtime permissions only
@@ -305,6 +317,7 @@ Android packages live under `app/src/main/java/dev/izumi/appopsnext/`.
 | --- | --- |
 | `presentation/` | Compose screens, ViewModels, and UI state. |
 | `appops/` | Commands, parsers, scope handling, verified write transactions, and change records. |
+| `privilege/`, `root/` | Working mode, the single entry point for privileged calls, and the libsu root services. |
 | `nativebackend/`, `shizuku/` | Privileged connections, native pipes, and UserService fallback. |
 | `apps/`, `settings/` | App discovery, metadata caching, and preferences. |
 | `templates/`, `newapps/`, `batch/` | Template persistence, installation detection and the install watcher, resumable rule execution, and batch targets. |
@@ -335,7 +348,7 @@ details.
 Copyright (C) 2026 1zumiii.
 
 Third-party components keep their own licenses: the Shizuku API is MIT, and the
-Phosphor Icons are MIT; AndroidX, Jetpack Compose and HiddenApiBypass are
+Phosphor Icons are MIT; AndroidX, Jetpack Compose, HiddenApiBypass and libsu are
 Apache-2.0. These are
 compatible with GPL-3.0. The Phosphor notice is included in the app at
 `app/src/main/assets/licenses/phosphor-icons.txt`.
