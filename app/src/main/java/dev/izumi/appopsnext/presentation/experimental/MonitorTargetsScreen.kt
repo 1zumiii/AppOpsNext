@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.presentation.components.AppBottomSheet
+import dev.izumi.appopsnext.presentation.components.LeadBoldText
 import dev.izumi.appopsnext.presentation.components.CompactSearchField
 import dev.izumi.appopsnext.apps.AppListFilter
 import dev.izumi.appopsnext.apps.model.InstalledApp
@@ -369,7 +370,7 @@ fun MonitorOperationsScreen(
         AppBottomSheet(
             onDismissRequest = { warning = false },
             title = { Text(text = stringResource(R.string.monitor_all_ops_warning_title)) },
-            text = { Text(text = stringResource(R.string.monitor_all_ops_warning_text)) },
+            text = { LeadBoldText(text = stringResource(R.string.monitor_all_ops_warning_text)) },
             confirmButton = {
                 Button(
                     onClick = {

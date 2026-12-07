@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.presentation.components.AppBottomSheet
+import dev.izumi.appopsnext.presentation.components.LeadBoldText
 import dev.izumi.appopsnext.history.HistoryArchiveProblem
 import dev.izumi.appopsnext.history.HistoryArchiveRecorder
 import dev.izumi.appopsnext.presentation.app_detail.AppOpDisplayCatalog
@@ -329,7 +330,7 @@ fun SavedHistoryScreen(
                         R.string.settings_saved_history_help_storage,
                         R.string.settings_saved_history_help_off,
                         R.string.settings_saved_history_help_unreadable,
-                    ).forEach { Text(text = stringResource(it)) }
+                    ).forEach { LeadBoldText(text = stringResource(it)) }
                 }
             },
             confirmButton = {

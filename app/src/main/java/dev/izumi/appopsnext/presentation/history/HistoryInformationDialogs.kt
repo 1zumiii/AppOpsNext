@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.presentation.components.AppBottomSheet
+import dev.izumi.appopsnext.presentation.components.LeadBoldText
 import dev.izumi.appopsnext.history.model.HistoryPermission
 import java.text.DateFormat
 import java.util.Date
@@ -35,9 +36,11 @@ fun HistoryOverviewInformationDialog(
 
     HistoryInformationDialog(
         title = stringResource(R.string.history_information),
-        paragraphs = listOf(stringResource(R.string.history_subtitle)) +
-            historyCaveatParagraphs(includeChart = false) + listOf(
+        paragraphs = listOf(
+            stringResource(R.string.history_subtitle),
             stringResource(R.string.history_reorder_permissions),
+        ) +
+            historyCaveatParagraphs(includeChart = false) + listOf(
             stringResource(
                 R.string.history_auto_refresh_summary,
                 uiState.autoRefreshIntervalMinutes,
@@ -87,7 +90,7 @@ private fun HistoryInformationDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 paragraphs.forEach { paragraph ->
-                    Text(text = paragraph)
+                    LeadBoldText(text = paragraph)
                 }
             }
         },
