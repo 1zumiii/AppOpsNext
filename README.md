@@ -1,6 +1,6 @@
 # AppOpsNext
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) | [Русский](README.ru.md)
 
 AppOpsNext helps protect your privacy with finer control over app permissions,
 access history, and live monitoring. It runs through
