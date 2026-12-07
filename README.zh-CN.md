@@ -1,6 +1,6 @@
 # AppOpsNext
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** | [Русский](README.ru.md)
 
 AppOpsNext 借助 [Shizuku](https://shizuku.rikka.app/) 管理应用的 AppOps 设置、查看权限历史，并监测指定权限的访问，无需 root。它主要用于回答四个问题：
 

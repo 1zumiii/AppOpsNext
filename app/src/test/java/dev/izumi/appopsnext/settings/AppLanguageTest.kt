@@ -22,6 +22,10 @@ class AppLanguageTest {
             AppLanguage.ENGLISH,
             AppLanguage.fromLanguageTags("en-US"),
         )
+        assertEquals(
+            AppLanguage.RUSSIAN,
+            AppLanguage.fromLanguageTags("ru-RU"),
+        )
     }
 
     @Test

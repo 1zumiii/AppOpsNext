@@ -216,6 +216,7 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_language_chinese" translatable="false">中文</string>
     <string name="settings_language_english" translatable="false">English</string>
+    <string name="settings_language_russian" translatable="false">Русский</string>
     <string name="settings_connection_summary_title">Connection</string>
     <string name="settings_connection_connected">Connected · %1$s</string>
     <string name="diagnostic_log_title">Diagnostic report</string>
