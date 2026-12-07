@@ -6,6 +6,7 @@ enum class AppLanguage(
     SYSTEM(""),
     SIMPLIFIED_CHINESE("zh-Hans"),
     ENGLISH("en"),
+    RUSSIAN("ru"),
     ;
 
     companion object {
@@ -18,6 +19,7 @@ enum class AppLanguage(
             return when {
                 primaryTag.startsWith("zh") -> SIMPLIFIED_CHINESE
                 primaryTag.startsWith("en") -> ENGLISH
+                primaryTag.startsWith("ru") -> RUSSIAN
                 else -> SYSTEM
             }
         }
