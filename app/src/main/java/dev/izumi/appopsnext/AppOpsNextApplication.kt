@@ -10,6 +10,7 @@ import dev.izumi.appopsnext.privilege.WorkingMode
 import dev.izumi.appopsnext.privilege.WorkingModeStore
 import dev.izumi.appopsnext.root.RootAccess
 import android.os.Process
+import android.os.Build
 import android.content.pm.PackageManager
 import dev.izumi.appopsnext.appops.AppOpsReadCapabilities
 import dev.izumi.appopsnext.appops.AppOpsReadProbe
@@ -46,6 +47,7 @@ import dev.izumi.appopsnext.monitor.MonitorTargetsRepository
 import dev.izumi.appopsnext.monitor.VendorMonitorOps
 import dev.izumi.appopsnext.newapps.NewAppPolicyCoordinator
 import dev.izumi.appopsnext.newapps.NewAppPolicyStateRepository
+import dev.izumi.appopsnext.presentation.app_detail.AppDetailDisplayCache
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -205,6 +207,16 @@ class AppOpsNextApplication : Application() {
 
     val userSettingsRepository: UserSettingsRepository by lazy {
         UserSettingsRepository(this)
+    }
+
+    internal val appDetailDisplayCache by lazy {
+        AppDetailDisplayCache(
+            File(noBackupFilesDir, "app_detail_display_v1.preferences_pb"), applicationScope, Build.FINGERPRINT,
+        )
+    }
+
+    internal val appDetailPermissionMode: StateFlow<Boolean?> by lazy {
+        userSettingsRepository.showRelatedAppPermissions.stateIn(applicationScope, SharingStarted.Eagerly, null)
     }
 
     /**

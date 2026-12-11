@@ -106,7 +106,6 @@ fun PermissionListContent(
                         MainPageSectionTitle(
                             text = stringResource(R.string.favorite_section_title),
                             horizontalPadding = 4.dp,
-                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -115,7 +114,6 @@ fun PermissionListContent(
                         permission = permission,
                         favorites = favorites,
                         onPermissionSelected = onPermissionSelected,
-                        modifier = Modifier.animateItem(),
                     )
                 }
                 if (favoriteRows.isNotEmpty() && otherRows.isNotEmpty()) {
@@ -123,7 +121,6 @@ fun PermissionListContent(
                         MainPageSectionTitle(
                             text = stringResource(R.string.favorite_section_rest),
                             horizontalPadding = 4.dp,
-                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -132,7 +129,6 @@ fun PermissionListContent(
                         permission = permission,
                         favorites = favorites,
                         onPermissionSelected = onPermissionSelected,
-                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -146,13 +142,11 @@ private fun PermissionRow(
     permission: AppOpDisplayItem,
     favorites: FavoriteOperationsState,
     onPermissionSelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     FavoriteOperationRow(
         operationName = permission.operationName,
         state = favorites,
         enabled = true,
-        modifier = modifier,
         onClick = { onPermissionSelected(permission.operationName) },
         shape = RoundedCornerShape(16.dp),
     ) {

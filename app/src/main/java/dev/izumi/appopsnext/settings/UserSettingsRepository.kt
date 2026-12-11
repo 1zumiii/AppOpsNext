@@ -14,15 +14,16 @@ import dev.izumi.appopsnext.backup.UserSettingsBackup
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private val Context.userSettingsDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "user_settings")
 
-class UserSettingsRepository(
-    context: Context,
+class UserSettingsRepository internal constructor(
+    private val dataStore: DataStore<Preferences>,
 ) {
-    private val dataStore = context.userSettingsDataStore
+    constructor(context: Context) : this(context.userSettingsDataStore)
 
     val settings: Flow<UserSettings> = dataStore.data
         .catch { error ->
@@ -81,8 +82,17 @@ class UserSettingsRepository(
                         ?: UserSettingsDefaults.RESTORE_ON_REINSTALL,
                 ignoredUpdateVersion = preferences[Keys.IGNORED_UPDATE_VERSION],
                 seenUpdateVersion = preferences[Keys.SEEN_UPDATE_VERSION],
+                showRelatedAppPermissions = preferences[Keys.SHOW_RELATED_APP_PERMISSIONS]
+                    ?: UserSettingsDefaults.SHOW_RELATED_APP_PERMISSIONS,
             )
         }
+
+    val showRelatedAppPermissions: Flow<Boolean> =
+        settings.map { it.showRelatedAppPermissions }.distinctUntilChanged()
+
+    suspend fun setShowRelatedAppPermissions(showRelated: Boolean) {
+        dataStore.edit { it[Keys.SHOW_RELATED_APP_PERMISSIONS] = showRelated }
+    }
 
     suspend fun setIgnoredUpdateVersion(version: String) {
         dataStore.edit { preferences ->
@@ -238,6 +248,7 @@ class UserSettingsRepository(
     }
 
     private object Keys {
+        val SHOW_RELATED_APP_PERMISSIONS = booleanPreferencesKey("show_related_app_permissions")
         val SAVE_INDIVIDUAL_HISTORY = booleanPreferencesKey("save_individual_history")
         val SAVED_HISTORY_OPERATIONS = stringSetPreferencesKey("saved_history_operations")
         val FAVORITE_OPERATIONS = stringSetPreferencesKey("favorite_operations")

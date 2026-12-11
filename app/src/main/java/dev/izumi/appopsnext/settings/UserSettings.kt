@@ -15,6 +15,7 @@ object UserSettingsDefaults {
     const val SAVE_INDIVIDUAL_HISTORY = false
     const val INSTANT_NEW_APP_RULES = true
     const val RESTORE_ON_REINSTALL = false
+    const val SHOW_RELATED_APP_PERMISSIONS = true
 }
 
 /** The part of [UserSettings] the lists of operations group by. */
@@ -67,6 +68,7 @@ data class UserSettings(
     val ignoredUpdateVersion: String? = null,
     /** The release last shown on the notifications page. The bell badge only counts a version not seen yet. */
     val seenUpdateVersion: String? = null,
+    val showRelatedAppPermissions: Boolean = UserSettingsDefaults.SHOW_RELATED_APP_PERMISSIONS,
 ) {
     /** Whether installs are looked for at all, which either way of handling them needs. */
     val watchesNewApps: Boolean get() = autoApplyNewAppTemplate || restoreOnReinstall

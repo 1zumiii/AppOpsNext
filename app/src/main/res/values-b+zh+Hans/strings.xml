@@ -403,7 +403,11 @@
     <string name="batch_apply_mode_value">批量设为：%1$s</string>
     <string name="batch_apply_short">应用</string>
     <string name="app_detail_search_label">搜索权限中文名、英文名或系统名称</string>
+    <string name="app_detail_all_permissions">全部权限</string>
+    <string name="app_detail_related_permissions">相关权限</string>
+    <string name="app_detail_related_permissions_unavailable">无法读取应用声明的权限，已显示全部权限。</string>
     <string name="app_detail_filtered_count">显示 %1$d 项，共 %2$d 项权限</string>
+    <string name="app_detail_total_permissions">共 %1$d 项权限</string>
     <string name="app_detail_no_matching_operations">没有匹配的权限</string>
     <string name="app_op_label_camera">相机</string>
     <string name="app_op_label_record_audio">麦克风</string>

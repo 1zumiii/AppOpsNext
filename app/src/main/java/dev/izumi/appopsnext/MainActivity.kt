@@ -55,6 +55,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as AppOpsNextApplication).apply {
+            appDetailDisplayCache
+            appDetailPermissionMode
+        }
         shownLocales = resources.configuration.locales
         DevelopmentWindowPolicy.apply(window)
         restoreBackgroundMonitor()

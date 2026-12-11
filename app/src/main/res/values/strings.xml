@@ -409,7 +409,11 @@
     <string name="batch_apply_mode_value">Set selected to: %1$s</string>
     <string name="batch_apply_short">Apply</string>
     <string name="app_detail_search_label">Search localized or system permission name</string>
+    <string name="app_detail_all_permissions">All permissions</string>
+    <string name="app_detail_related_permissions">Relevant permissions</string>
+    <string name="app_detail_related_permissions_unavailable">Could not read requested permissions. Showing all permissions.</string>
     <string name="app_detail_filtered_count">Showing %1$d of %2$d permissions</string>
+    <string name="app_detail_total_permissions">%1$d permissions total</string>
     <string name="app_detail_no_matching_operations">No matching permissions</string>
     <string name="app_op_label_camera">Camera</string>
     <string name="app_op_label_record_audio">Microphone</string>

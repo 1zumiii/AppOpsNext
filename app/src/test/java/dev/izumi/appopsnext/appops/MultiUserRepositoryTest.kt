@@ -8,6 +8,7 @@ import dev.izumi.appopsnext.appops.model.PackageOpsLoadResult
 import dev.izumi.appopsnext.appops.model.ShellCommandResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,29 @@ class MultiUserRepositoryTest {
 
         assertTrue(result is PackageOpsLoadResult.Success)
         assertEquals(listOf("getPackageOpsForUser 10 $PACKAGE"), gateway.calls)
+    }
+
+    @Test
+    fun `declarations for a work profile reuse the read only package query`() = runBlocking {
+        val gateway = RecordingGateway(
+            stdout = """
+                Packages:
+                  Package [$PACKAGE] (abc123):
+                    appId=10025
+                    requested permissions:
+                      android.permission.CAMERA
+                    User 0: installed=false
+                    User 10: installed=true
+            """.trimIndent(),
+        )
+        val repository = AppOpsRepository(gateway)
+
+        assertNull(repository.loadRequestedPermissionsForUser(PACKAGE, uid = 10_025, userId = 10))
+        assertEquals(
+            setOf("android.permission.CAMERA"),
+            repository.loadRequestedPermissionsForUser(PACKAGE, uid = 1_010_025, userId = 10),
+        )
+        assertEquals(listOf("getPackagePermissions $PACKAGE"), gateway.calls)
     }
 
     @Test
@@ -82,6 +106,11 @@ class MultiUserRepositoryTest {
 
         override suspend fun getPackageOps(packageName: String): ShellCommandResult {
             calls += "getPackageOps $packageName"
+            return ok()
+        }
+
+        override suspend fun getPackagePermissions(packageName: String): ShellCommandResult {
+            calls += "getPackagePermissions $packageName"
             return ok()
         }
 

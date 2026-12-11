@@ -35,6 +35,7 @@ REGULAR_ICONS = (
     "film-strip",
     "flask",
     "folder-simple",
+    "funnel",
     "gear",
     "hash",
     "heartbeat",

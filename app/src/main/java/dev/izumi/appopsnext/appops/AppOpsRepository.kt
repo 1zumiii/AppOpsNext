@@ -16,6 +16,7 @@ import dev.izumi.appopsnext.appops.parser.AppOpsDump
 import dev.izumi.appopsnext.appops.parser.OpStates
 import dev.izumi.appopsnext.appops.parser.OpStatesParser
 import dev.izumi.appopsnext.appops.parser.PackageOpsParser
+import dev.izumi.appopsnext.appops.parser.RequestedPermissionsParser
 import dev.izumi.appopsnext.appops.parser.RuntimePermissionState
 import dev.izumi.appopsnext.appops.parser.RuntimePermissionStateParser
 import dev.izumi.appopsnext.appops.model.CancelledAppOpsWrite
@@ -745,6 +746,20 @@ class AppOpsRepository(
             observedMode = observedMode,
             restorationStatus = AppOpsRestorationStatus.SUCCEEDED,
         )
+    }
+
+    /** The normal PackageManager instance cannot query the selected secondary user. */
+    internal suspend fun loadRequestedPermissionsForUser(
+        packageName: String,
+        uid: Int,
+        userId: Int,
+    ): Set<String>? {
+        if (UserUids.userIdOf(uid) != userId) return null
+        val result = catchBackendFailure {
+            privilegedGateway.getPackagePermissions(packageName)
+        }.getOrNull() ?: return null
+        if (!result.isSuccessful) return null
+        return RequestedPermissionsParser.parse(result.stdout, packageName, uid)
     }
 
     /**

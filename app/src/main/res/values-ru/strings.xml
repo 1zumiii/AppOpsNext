@@ -405,7 +405,11 @@
     <string name="batch_apply_mode_value">Установить для выбранных: %1$s</string>
     <string name="batch_apply_short">Применить</string>
     <string name="app_detail_search_label">Поиск по локализованному или системному имени</string>
+    <string name="app_detail_all_permissions">Все разрешения</string>
+    <string name="app_detail_related_permissions">Связанные разрешения</string>
+    <string name="app_detail_related_permissions_unavailable">Не удалось прочитать запрошенные разрешения. Показаны все разрешения.</string>
     <string name="app_detail_filtered_count">Показано %1$d из %2$d разрешений</string>
+    <string name="app_detail_total_permissions">Всего разрешений: %1$d</string>
     <string name="app_detail_no_matching_operations">Подходящих разрешений нет</string>
     <string name="app_op_label_camera">Камера</string>
     <string name="app_op_label_record_audio">Микрофон</string>

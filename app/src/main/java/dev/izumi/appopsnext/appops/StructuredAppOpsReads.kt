@@ -96,6 +96,15 @@ class StructuredAppOpsReads internal constructor(
             ?.let(AppOpMode::fromShellValue)
     }
 
+    /** Resolve platform defaults once, on demand, for filtering the detail list. */
+    internal val detailDefaultModes: Map<String, AppOpMode> by lazy {
+        buildMap {
+            for (operation in opTable.orEmpty()) {
+                defaultMode(operation.shellName)?.let { put(operation.shellName, it) }
+            }
+        }
+    }
+
     suspend fun packageOps(
         packageName: String,
         uid: Int?,

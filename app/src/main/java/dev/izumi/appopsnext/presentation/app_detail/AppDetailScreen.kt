@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.presentation.app_detail
 
+import android.app.AppOpsManager
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -16,17 +17,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -36,7 +37,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +50,7 @@ import dev.izumi.appopsnext.presentation.components.FavoriteOperations
 import dev.izumi.appopsnext.presentation.components.MainPageSectionTitle
 import dev.izumi.appopsnext.presentation.components.rememberFavoriteOperations
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -58,11 +63,14 @@ import dev.izumi.appopsnext.AppOpsNextApplication
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.appops.changes.AppOpChangeRecords
 import dev.izumi.appopsnext.appops.changes.AppOpChangeStatus
+import dev.izumi.appopsnext.appops.RuntimePermissionAppOpsMapping
 import dev.izumi.appopsnext.appops.model.AppOpEntry
 import dev.izumi.appopsnext.appops.model.AppOpNames
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.izumi.appopsnext.presentation.batch.BatchSelectionControls
 import dev.izumi.appopsnext.presentation.batch.BatchOperationUiState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,16 +79,22 @@ import dev.izumi.appopsnext.presentation.batch.toggleVisibleSelection
 import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpsReadFailureReason
 import dev.izumi.appopsnext.appops.model.AppOpScope
+import dev.izumi.appopsnext.appops.model.PackageOpsSnapshot
+import dev.izumi.appopsnext.apps.RequestedPermissions
 import dev.izumi.appopsnext.apps.model.InstalledApp
 import dev.izumi.appopsnext.presentation.batch.PermissionBatchSelection
 import dev.izumi.appopsnext.presentation.batch.TemplatePickerDialog
+import dev.izumi.appopsnext.presentation.components.AppDropdownMenu
+import dev.izumi.appopsnext.presentation.components.AppDropdownMenuItem
 import dev.izumi.appopsnext.presentation.components.AppIcon
 import dev.izumi.appopsnext.presentation.components.CompactSearchField
 import dev.izumi.appopsnext.presentation.components.EmptyStateContent
 import dev.izumi.appopsnext.presentation.components.EmptyStateIcons
+import dev.izumi.appopsnext.settings.UserSettingsDefaults
 import dev.izumi.appopsnext.ui.theme.mainPageHeadingWeight
 import dev.izumi.appopsnext.templates.model.PermissionTemplate
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +129,21 @@ fun AppDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val app = uiState.appOrNull()
+    val application = LocalContext.current.applicationContext as AppOpsNextApplication
+    val showRelated by application.appDetailPermissionMode.collectAsStateWithLifecycle()
+    val cachedDetails by application.appDetailDisplayCache.details.collectAsStateWithLifecycle()
+    val cachedDetail = if (app != null && showRelated != null) {
+        val cache = application.appDetailDisplayCache
+        val requested = cache.keyOf(app, showRelated == true)?.let(cachedDetails::get)
+        requested ?: if (showRelated == false) {
+            cache.keyOf(app, true)?.let(cachedDetails::get)?.copy(relatedOperations = null)
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    val waitingForBackend = uiState is AppDetailUiState.WaitingForBackend
     var batchSelectionMode by rememberSaveable(app?.packageName) {
         mutableStateOf(false)
     }
@@ -171,8 +200,16 @@ fun AppDetailScreen(
                     }
                 },
                 actions = {
-                    if (uiState is AppDetailUiState.Ready && app != null) {
-                        IconButton(onClick = { showTemplatePicker = true }) {
+                    if (waitingForBackend && cachedDetail != null) {
+                        IconButton(onClick = onOpenConnectionSettings) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ph_plugs),
+                                contentDescription = stringResource(R.string.app_detail_open_connection),
+                            )
+                        }
+                    } else if (uiState is AppDetailUiState.Loading || uiState is AppDetailUiState.Ready) {
+                        val actionsEnabled = uiState is AppDetailUiState.Ready
+                        IconButton(onClick = { showTemplatePicker = true }, enabled = actionsEnabled) {
                             Icon(
                                 painter = painterResource(
                                     R.drawable.ic_ph_file_text,
@@ -183,6 +220,7 @@ fun AppDetailScreen(
                             )
                         }
                         IconButton(
+                            enabled = actionsEnabled,
                             onClick = {
                                 batchSelectionMode = !batchSelectionMode
                                 selectedBatchKeys = emptySet()
@@ -213,15 +251,11 @@ fun AppDetailScreen(
             )
         },
     ) { contentPadding ->
-        when (uiState) {
-            AppDetailUiState.Idle -> LoadingContent(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-            )
+        when {
+            uiState is AppDetailUiState.Idle -> Unit
 
             // The top bar already names the app, so the page is left to the wait.
-            is AppDetailUiState.WaitingForBackend -> EmptyStateContent(
+            waitingForBackend && cachedDetail == null -> EmptyStateContent(
                 icon = R.drawable.ic_ph_plugs,
                 title = stringResource(R.string.app_detail_waiting_backend_title),
                 detail = stringResource(R.string.app_detail_waiting_backend),
@@ -232,50 +266,49 @@ fun AppDetailScreen(
                     .padding(contentPadding),
             )
 
-            is AppDetailUiState.Loading -> DetailLoadingContent(
-                app = uiState.app,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-            )
-
-            is AppDetailUiState.Ready -> ReadyContent(
-                state = uiState,
-                modeChangeState = modeChangeState,
-                searchQuery = searchQuery,
-                batchSelectionMode = batchSelectionMode,
-                selectedBatchKeys = selectedBatchKeys,
-                selectedBatchMode = selectedBatchMode,
-                onSearchQueryChange = onSearchQueryChange,
-                onBatchSelectionChange = { key, selected ->
-                    selectedBatchKeys = if (selected) {
-                        selectedBatchKeys + key
-                    } else {
-                        selectedBatchKeys - key
-                    }
-                },
-                onBatchModeChange = { selectedBatchMode = it },
-                onApplyPermissionBatch = { selections ->
-                    awaitingBatchResult = true
-                    onPermissionBatchRequested(
-                        uiState.app,
-                        selections,
-                        selectedBatchMode,
-                    )
-                },
-                onModeChangeRequested = onModeChangeRequested,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-            )
-
-            is AppDetailUiState.Failure -> FailureContent(
+            uiState is AppDetailUiState.Failure -> FailureContent(
                 reason = uiState.reason,
                 onRefresh = onRefresh,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
             )
+
+            else -> {
+                val targetApp = requireNotNull(app)
+                key(targetApp.uid, targetApp.packageName) {
+                    DetailContent(
+                        app = targetApp,
+                        snapshot = (uiState as? AppDetailUiState.Ready)?.snapshot,
+                        cachedDetail = cachedDetail,
+                        showRelated = showRelated,
+                        waitingForBackend = waitingForBackend,
+                        modeChangeState = modeChangeState,
+                        searchQuery = searchQuery,
+                        batchSelectionMode = batchSelectionMode,
+                        selectedBatchKeys = selectedBatchKeys,
+                        selectedBatchMode = selectedBatchMode,
+                        onSearchQueryChange = onSearchQueryChange,
+                        onBatchSelectionChange = { key, selected ->
+                            selectedBatchKeys = if (selected) {
+                                selectedBatchKeys + key
+                            } else {
+                                selectedBatchKeys - key
+                            }
+                        },
+                        onBatchModeChange = { selectedBatchMode = it },
+                        onApplyPermissionBatch = { selections ->
+                            awaitingBatchResult = true
+                            onPermissionBatchRequested(targetApp, selections, selectedBatchMode)
+                        },
+                        onModeChangeRequested = onModeChangeRequested,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(contentPadding),
+                    )
+                }
+            }
+
         }
     }
 
@@ -304,8 +337,12 @@ fun AppDetailScreen(
 }
 
 @Composable
-private fun ReadyContent(
-    state: AppDetailUiState.Ready,
+private fun DetailContent(
+    app: InstalledApp,
+    snapshot: PackageOpsSnapshot?,
+    cachedDetail: CachedAppDetail?,
+    showRelated: Boolean?,
+    waitingForBackend: Boolean,
     modeChangeState: AppOpModeChangeUiState,
     searchQuery: String,
     batchSelectionMode: Boolean,
@@ -341,24 +378,88 @@ private fun ReadyContent(
             },
         )
     }
-    val entries = state.snapshot.entries
+    val entries = snapshot?.entries.orEmpty()
     val application = context.applicationContext as AppOpsNextApplication
+    val settings = application.userSettingsRepository
+    val requestedPermissions = key(app, showRelated, waitingForBackend) {
+        if (showRelated == true && !waitingForBackend) {
+            val permissionFlow = remember(app) {
+                application.installedAppsRepository.observeRequestedPermissions(
+                    app = app,
+                    currentUserId = application.userAppsRepository.currentUserId,
+                    loadOtherUser = { app ->
+                        application.appOpsRepository.loadRequestedPermissionsForUser(
+                            app.packageName, app.uid, requireNotNull(app.userId),
+                        )
+                    },
+                )
+            }
+            permissionFlow.collectAsStateWithLifecycle(RequestedPermissions.Loading).value
+        } else {
+            null
+        }
+    }
+    val platformEvidence = key(app, (requestedPermissions as? RequestedPermissions.Available)?.hasExclusiveUid) {
+        if (requestedPermissions is RequestedPermissions.Available) {
+            produceState<AppDetailPermissionFilter.PlatformEvidence?>(null) {
+                value = withContext(Dispatchers.IO) {
+                    AppDetailPermissionFilter.PlatformEvidence(
+                        defaultModes = application.structuredAppOpsReads.detailDefaultModes,
+                        derivesModesForExclusiveUid =
+                            requestedPermissions.hasExclusiveUid && RuntimePermissionAppOpsMapping.isEnabled(),
+                    )
+                }
+            }.value
+        } else {
+            null
+        }
+    }
     val temporaryAllowController = application.temporaryAllowController
-    val temporaryAllows by temporaryAllowController.active.collectAsStateWithLifecycle(emptyList())
-    val appTemporaryAllows = remember(temporaryAllows, state.app) {
-        temporaryAllows.filter {
-            state.app.userId == null && it.target.packageName == state.app.packageName &&
-                it.target.uid == state.app.uid
+    val temporaryAllows by temporaryAllowController.active.collectAsStateWithLifecycle(initialValue = null)
+    val appTemporaryAllows = remember(temporaryAllows, app) {
+        temporaryAllows.orEmpty().filter {
+            app.userId == null && it.target.packageName == app.packageName &&
+                it.target.uid == app.uid
         }.associateBy { it.target.stableOperationName }
     }
     val changeLog = application.appOpChangeLog
-    val changes by changeLog.records.collectAsStateWithLifecycle(emptyList())
+    val changes by changeLog.records.collectAsStateWithLifecycle(initialValue = null)
     val changeScope = rememberCoroutineScope()
-    val appUserId = state.app.userId ?: application.userAppsRepository.currentUserId
-    val packageChanges = remember(changes, state.app, appUserId) {
+    val appUserId = app.userId ?: application.userAppsRepository.currentUserId
+    val packageChanges = remember(changes, app, appUserId) {
         AppOpChangeRecords.forPackage(
-            changes, appUserId, state.app.packageName, state.app.firstInstallTimeMillis,
+            changes.orEmpty(), appUserId, app.packageName, app.firstInstallTimeMillis,
         )
+    }
+    val guardRules = if (showRelated == true && app.userId == null) {
+        application.guardRepository.rules.collectAsStateWithLifecycle(initialValue = null).value
+    } else {
+        emptyList()
+    }
+    val relatedOperations = remember(
+        app, requestedPermissions, platformEvidence, entries, changes, packageChanges, guardRules, temporaryAllows,
+    ) {
+        val declarations = (requestedPermissions as? RequestedPermissions.Available)?.names
+        val rules = guardRules
+        val allowances = temporaryAllows
+        if (declarations == null || platformEvidence == null || changes == null || rules == null || allowances == null) {
+            null
+        } else {
+            val managed = buildList {
+                packageChanges.mapTo(this) { it.stableOperationName }
+                rules.filter {
+                    AppDetailPermissionFilter.matchesManagedTarget(app, it.packageName, it.uid, it.scope)
+                }.mapTo(this) { it.stableOperationName }
+                allowances.filter {
+                    AppDetailPermissionFilter.matchesManagedTarget(
+                        app, it.target.packageName, it.target.uid, it.scope,
+                    )
+                }.mapTo(this) { it.target.stableOperationName }
+            }
+            AppDetailPermissionFilter.relatedOperations(
+                declarations, entries, managed, AppOpsManager::permissionToOp, platformEvidence,
+            )
+        }
     }
     // The modes on screen trail a write of this app for a moment, so a setting
     // that looks changed elsewhere here is not flagged from here. The monitor
@@ -373,40 +474,76 @@ private fun ReadyContent(
     LaunchedEffect(seenChangedElsewhere) {
         if (seenChangedElsewhere.isNotEmpty()) application.appOpChangeDriftMonitor.refresh()
     }
-    val allDisplayItems = remember(entries, context, alternateContext) {
-        AppOpDisplayCatalog.build(
+    val allDisplayItems = remember(snapshot != null, entries, context, alternateContext) {
+        if (snapshot == null) emptyList() else AppOpDisplayCatalog.build(
             entries = entries,
             query = "",
             labelResolver = context::getString,
             alternateLabelResolver = alternateContext::getString,
         )
     }
-    val displayItems = remember(entries, searchQuery, context, alternateContext, allDisplayItems) {
-        if (searchQuery.isBlank()) allDisplayItems else AppOpDisplayCatalog.build(
-            entries = entries,
-            query = searchQuery,
+    val awaitingRows = snapshot == null || AppDetailPermissionFilter.rowsAreLoading(
+        showRelated, requestedPermissions, relatedOperations != null, searchQuery,
+    )
+    LaunchedEffect(app, showRelated, snapshot?.entries, relatedOperations) {
+        if (snapshot != null && (showRelated == false || showRelated == true && relatedOperations != null)) {
+            application.appDetailDisplayCache.save(app, showRelated == true, snapshot.entries, relatedOperations)
+        }
+    }
+    val cachedRows = cachedDetail.takeIf { awaitingRows }
+    val showingCachedRows = cachedRows != null
+    val visibleEntries = cachedRows?.entries ?: entries
+    val visibleRelatedOperations = if (showingCachedRows) cachedRows?.relatedOperations else relatedOperations
+    val completeDisplayItems = remember(cachedRows, context, alternateContext, allDisplayItems) {
+        if (cachedRows != null) AppOpDisplayCatalog.build(
+            entries = cachedRows.entries,
+            query = "",
             labelResolver = context::getString,
             alternateLabelResolver = alternateContext::getString,
-        )
+        ) else allDisplayItems
+    }
+    val showPermissionSkeleton = SHOW_PERMISSION_SKELETON &&
+        permissionSkeletonVisible(awaitingRows && !showingCachedRows) &&
+        !showingCachedRows
+    val permissionRowsLoading = (awaitingRows && !showingCachedRows) || showPermissionSkeleton
+    val displayItems = remember(
+        visibleEntries, searchQuery, context, alternateContext, completeDisplayItems,
+        visibleRelatedOperations, permissionRowsLoading,
+    ) {
+        when {
+            permissionRowsLoading -> emptyList()
+            searchQuery.isNotBlank() -> AppOpDisplayCatalog.build(
+                entries = visibleEntries,
+                query = searchQuery,
+                labelResolver = context::getString,
+                alternateLabelResolver = alternateContext::getString,
+            )
+            visibleRelatedOperations != null -> completeDisplayItems.filter {
+                AppOpNames.shellName(it.operationName) in visibleRelatedOperations
+            }
+            else -> completeDisplayItems
+        }
     }
     val selectedItems = remember(allDisplayItems, selectedBatchKeys) {
         allDisplayItems.filter { it.batchSelectionKey() in selectedBatchKeys }
     }
     val visibleKeys = displayItems.map { it.batchSelectionKey() }.toSet()
-    LaunchedEffect(allDisplayItems, selectedBatchKeys) {
-        val eligibleKeys = allDisplayItems.map { it.batchSelectionKey() }.toSet()
-        (selectedBatchKeys - eligibleKeys).forEach { onBatchSelectionChange(it, false) }
+    LaunchedEffect(snapshot != null, allDisplayItems, selectedBatchKeys) {
+        if (snapshot != null) {
+            val eligibleKeys = allDisplayItems.map { it.batchSelectionKey() }.toSet()
+            (selectedBatchKeys - eligibleKeys).forEach { onBatchSelectionChange(it, false) }
+        }
     }
     val favorites = rememberFavoriteOperations()
     val statusOf = { item: AppOpDisplayItem ->
-        AppOpChangeRecords.status(
+        if (showingCachedRows) null else AppOpChangeRecords.status(
             packageRecords = packageChanges,
             operationName = item.operationName,
         ) { scope -> entries.modeAt(item.operationName, scope) }
     }
     // Searching shows plain matches. Otherwise settings changed outside AppOpsNext
     // come first, as they need an answer, then frequently used operations.
-    val attentionRows = remember(displayItems, packageChanges, entries, searchQuery) {
+    val attentionRows = remember(displayItems, packageChanges, entries, searchQuery, showingCachedRows) {
         if (searchQuery.isNotBlank()) emptyList()
         else displayItems.filter { statusOf(it) is AppOpChangeStatus.ChangedElsewhere }
     }
@@ -418,11 +555,11 @@ private fun ReadyContent(
         }
     }
     val operationRow: @Composable (AppOpDisplayItem) -> Unit = { item ->
-        val temporaryAllow = appTemporaryAllows[AppOpNames.stableName(item.operationName)]
+        val temporaryAllow = appTemporaryAllows[AppOpNames.stableName(item.operationName)].takeUnless { showingCachedRows }
         FavoriteOperationRow(
             operationName = item.operationName,
             state = favorites,
-            enabled = applyingRequest == null && !batchSelectionMode,
+            enabled = !showingCachedRows && applyingRequest == null && !batchSelectionMode,
             shape = RoundedCornerShape(18.dp),
         ) {
             AppOpListItem(
@@ -430,8 +567,8 @@ private fun ReadyContent(
                 isApplying =
                     applyingRequest?.matches(item) == true,
                 editEnabled =
-                    applyingRequest == null && !batchSelectionMode,
-                selectedForBatch = if (batchSelectionMode) {
+                    !showingCachedRows && applyingRequest == null && !batchSelectionMode,
+                selectedForBatch = if (batchSelectionMode && !showingCachedRows) {
                     item.batchSelectionKey() in selectedBatchKeys
                 } else {
                     null
@@ -467,25 +604,23 @@ private fun ReadyContent(
                 },
                 onKeepCurrent = {
                     changeScope.launch {
-                        changeLog.forget(appUserId, state.app.packageName, item.operationName)
+                        changeLog.forget(appUserId, app.packageName, item.operationName)
                     }
                 },
             )
         }
     }
-    // Rows keyed by their operation move to the other group when one is added to
-    // or removed from frequently used, and that move is the feedback. Should two
-    // rows ever share an operation, the index keeps their keys apart, without motion.
+    // Keep row state by operation when a row moves between sections.
     val rowsHaveOwnKeys = remember(displayItems) {
         displayItems.distinctBy { "${it.scope}:${it.operationName}" }.size == displayItems.size
     }
     val rowKey = { index: Int, item: AppOpDisplayItem ->
         if (rowsHaveOwnKeys) "${item.scope}:${item.operationName}" else "$index:${item.scope}:${item.operationName}"
     }
-    val totalOperationCount = allDisplayItems.size
+    val totalOperationCount = completeDisplayItems.size
     Column(modifier = modifier.imePadding()) {
         Box(modifier = Modifier.weight(1f)) {
-            if (!batchSelectionMode) FavoriteIntroSheet(favorites)
+            if (!batchSelectionMode && !permissionRowsLoading && !showingCachedRows) FavoriteIntroSheet(favorites)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = DetailContentPadding,
@@ -493,8 +628,9 @@ private fun ReadyContent(
             ) {
                 item {
                     AppSummaryCard(
-                        app = state.app,
-                        operationCount = totalOperationCount,
+                        app = app,
+                        operationCount = totalOperationCount.takeIf { snapshot != null && !showingCachedRows },
+                        waitingForBackend = waitingForBackend,
                     )
                 }
                 item {
@@ -504,22 +640,50 @@ private fun ReadyContent(
                         label = stringResource(R.string.app_detail_search_label),
                     )
                 }
-                if (searchQuery.isNotBlank() || displayItems.size != totalOperationCount) {
+                item(key = "permission-filter") {
+                    val statusText = when {
+                        permissionRowsLoading -> stringResource(R.string.app_detail_loading_operations)
+                        searchQuery.isNotBlank() || displayItems.size != totalOperationCount ->
+                            stringResource(R.string.app_detail_filtered_count, displayItems.size, totalOperationCount)
+                        else -> stringResource(R.string.app_detail_total_permissions, totalOperationCount)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = statusText,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AppDetailPermissionMode(
+                            showRelated = showRelated,
+                            onChange = { related ->
+                                changeScope.launch { settings.setShowRelatedAppPermissions(related) }
+                            },
+                        )
+                    }
+                }
+                if (!permissionRowsLoading && searchQuery.isBlank() &&
+                    requestedPermissions == RequestedPermissions.Unavailable
+                ) {
                     item {
                         Text(
-                            text = stringResource(
-                                R.string.app_detail_filtered_count,
-                                displayItems.size,
-                                totalOperationCount,
-                            ),
+                            text = stringResource(R.string.app_detail_related_permissions_unavailable),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                if (displayItems.isEmpty()) {
+                if (showPermissionSkeleton) {
+                    items(5, key = { "permission-skeleton:$it" }) {
+                        AppOpSkeletonItem()
+                    }
+                } else if (!permissionRowsLoading && displayItems.isEmpty()) {
                     item {
-                        val noRecords = state.snapshot.entries.isEmpty()
+                        val noRecords = visibleEntries.isEmpty()
                         EmptyStateContent(
                             icon = if (noRecords) R.drawable.ic_ph_shield else EmptyStateIcons.NO_MATCHES,
                             title = stringResource(
@@ -547,7 +711,7 @@ private fun ReadyContent(
                         items = attentionRows,
                         key = { index, item -> rowKey(index, item) },
                     ) { _, item ->
-                        Box(modifier = if (rowsHaveOwnKeys) Modifier.animateItem() else Modifier) { operationRow(item) }
+                        operationRow(item)
                     }
                     if (favoriteRows.isNotEmpty()) {
                         item(key = "header:favorites") {
@@ -561,7 +725,7 @@ private fun ReadyContent(
                         items = favoriteRows,
                         key = { index, item -> rowKey(index, item) },
                     ) { _, item ->
-                        Box(modifier = if (rowsHaveOwnKeys) Modifier.animateItem() else Modifier) { operationRow(item) }
+                        operationRow(item)
                     }
                     if ((favoriteRows.isNotEmpty() || attentionRows.isNotEmpty()) && otherRows.isNotEmpty()) {
                         item(key = "header:rest") {
@@ -575,12 +739,12 @@ private fun ReadyContent(
                         items = otherRows,
                         key = { index, item -> rowKey(index, item) },
                     ) { _, item ->
-                        Box(modifier = if (rowsHaveOwnKeys) Modifier.animateItem() else Modifier) { operationRow(item) }
+                        operationRow(item)
                     }
                 }
             }
         }
-        if (batchSelectionMode) {
+        if (batchSelectionMode && !showingCachedRows && !permissionRowsLoading) {
             BatchPermissionControls(
                 selectedCount = selectedItems.size,
                 visibleSelectedCount = visibleKeys.count { it in selectedBatchKeys },
@@ -600,6 +764,62 @@ private fun ReadyContent(
                             )
                         },
                     )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppDetailPermissionMode(showRelated: Boolean?, onChange: (Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val relatedSelected = showRelated ?: UserSettingsDefaults.SHOW_RELATED_APP_PERMISSIONS
+    val relatedLabel = stringResource(R.string.app_detail_related_permissions)
+    val allLabel = stringResource(R.string.app_detail_all_permissions)
+    Box {
+        FilledTonalButton(
+            onClick = { open = true },
+            enabled = showRelated != null,
+            modifier = Modifier.widthIn(max = 208.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_ph_funnel),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (relatedSelected) relatedLabel else allLabel,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_ph_caret_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp).rotate(90f),
+                )
+            }
+        }
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AppDropdownMenuItem(
+                text = relatedLabel,
+                selected = relatedSelected,
+                onClick = {
+                    open = false
+                    if (!relatedSelected) onChange(true)
+                },
+            )
+            AppDropdownMenuItem(
+                text = allLabel,
+                selected = !relatedSelected,
+                onClick = {
+                    open = false
+                    if (relatedSelected) onChange(false)
                 },
             )
         }
@@ -652,6 +872,7 @@ private fun AppOpDisplayItem.batchSelectionKey(): String =
 private fun AppSummaryCard(
     app: InstalledApp,
     operationCount: Int?,
+    waitingForBackend: Boolean,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -698,7 +919,10 @@ private fun AppSummaryCard(
                 Text(
                     text = operationCount?.let {
                         stringResource(R.string.app_detail_operation_count, it)
-                    } ?: stringResource(R.string.app_detail_loading_operations),
+                    } ?: stringResource(
+                        if (waitingForBackend) R.string.app_detail_waiting_backend_title
+                        else R.string.app_detail_loading_operations,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -708,35 +932,20 @@ private fun AppSummaryCard(
 }
 
 @Composable
-private fun DetailLoadingContent(
-    app: InstalledApp,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = DetailContentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            AppSummaryCard(
-                app = app,
-                operationCount = null,
-            )
-        }
-        item {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            SkeletonBlock(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            )
-        }
-        items(SKELETON_ROW_COUNT) {
-            AppOpSkeletonItem()
+private fun permissionSkeletonVisible(awaitingRows: Boolean): Boolean {
+    var minimumVisible by remember { mutableStateOf(true) }
+    var displayCycle by remember { mutableIntStateOf(0) }
+    LaunchedEffect(awaitingRows) {
+        if (awaitingRows && !minimumVisible) {
+            minimumVisible = true
+            displayCycle++
         }
     }
+    LaunchedEffect(displayCycle) {
+        delay(200)
+        minimumVisible = false
+    }
+    return awaitingRows || minimumVisible
 }
 
 @Composable
@@ -747,37 +956,19 @@ private fun AppOpSkeletonItem() {
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SkeletonBlock(Modifier.size(40.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .width(92.dp)
-                        .height(12.dp),
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .width(168.dp)
-                        .height(20.dp),
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .width(132.dp)
-                        .height(14.dp),
-                )
+                SkeletonBlock(Modifier.width(128.dp).height(20.dp))
+                SkeletonBlock(Modifier.width(96.dp).height(14.dp))
             }
-            SkeletonBlock(
-                modifier = Modifier
-                    .width(88.dp)
-                    .height(40.dp),
-            )
+            SkeletonBlock(Modifier.width(56.dp).height(16.dp))
         }
     }
 }
@@ -785,23 +976,11 @@ private fun AppOpSkeletonItem() {
 @Composable
 private fun SkeletonBlock(modifier: Modifier) {
     Box(
-        modifier = modifier.background(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(
-                alpha = SKELETON_ALPHA,
-            ),
+        modifier.background(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
             shape = RoundedCornerShape(6.dp),
         ),
     )
-}
-
-@Composable
-private fun LoadingContent(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator()
-    }
 }
 
 @Composable
@@ -850,5 +1029,5 @@ private val DetailContentPadding = PaddingValues(
     end = 20.dp,
     bottom = 24.dp,
 )
-private const val SKELETON_ROW_COUNT = 5
-private const val SKELETON_ALPHA = 0.55f
+
+private const val SHOW_PERMISSION_SKELETON = false
