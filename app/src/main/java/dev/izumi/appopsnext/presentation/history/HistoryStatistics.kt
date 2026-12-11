@@ -1,9 +1,23 @@
 package dev.izumi.appopsnext.presentation.history
 
 import dev.izumi.appopsnext.history.AppOpsHistoryRepository
+import dev.izumi.appopsnext.history.model.HistoryPermission
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+
+data class HistoryDayEntry(
+    val permission: HistoryPermission,
+    val item: ResolvedHistoryEvent,
+)
+
+data class HistoryDayTimeline(
+    val individual: List<HistoryDayEntry>,
+    val intervals: List<HistoryDayEntry>,
+) {
+    val isEmpty: Boolean get() = individual.isEmpty() && intervals.isEmpty()
+    val accessCount: Int get() = (individual + intervals).sumOf { it.item.event.accessCount }
+}
 
 data class DailyHistoryCount(
     val date: LocalDate,
@@ -57,6 +71,29 @@ object HistoryStatistics {
         .filter { it.event.accessCount > 0 }
         .groupingBy { Instant.ofEpochMilli(it.event.accessTimeMillis).atZone(zoneId).toLocalDate() }
         .fold(0) { total, event -> total + event.event.accessCount }
+
+    /**
+     * The accesses [accessesByDay] counts for [day], newest first, so the day's list adds
+     * up to the number its heatmap cell shows. Interval counts are kept apart, as their
+     * time is only the end of an interval.
+     */
+    fun dayTimeline(
+        permissions: List<PermissionHistory>,
+        day: LocalDate,
+        zoneId: ZoneId,
+    ): HistoryDayTimeline {
+        val entries = permissions
+            .flatMap { history -> history.events.map { HistoryDayEntry(history.permission, it) } }
+            .filter {
+                it.item.event.accessCount > 0 &&
+                    Instant.ofEpochMilli(it.item.event.accessTimeMillis).atZone(zoneId).toLocalDate() == day
+            }
+            .sortedByDescending { it.item.event.accessTimeMillis }
+        return HistoryDayTimeline(
+            individual = entries.filterNot { it.item.event.isAggregated },
+            intervals = entries.filter { it.item.event.isAggregated },
+        )
+    }
 
     /**
      * The first day the heatmap has data for: the system's 30-day window, or the

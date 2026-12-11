@@ -30,7 +30,8 @@ import java.time.temporal.WeekFields
  * A calendar heatmap of daily counts: one column per week, one row per weekday,
  * the current week on the right, its remaining days left empty. A span wider than
  * the screen scrolls sideways and opens on the latest weeks. Days in
- * [dataStart, dataEnd] are tinted by their share of the busiest day, days outside it hold no data and stay neutral.
+ * [dataStart, dataEnd] with accesses are tinted by their share of the busiest day; days
+ * without accesses, and days outside that span, stay neutral.
  * Days in [highlight] use the error color, to mark a range picked elsewhere.
  */
 @Composable
@@ -95,7 +96,7 @@ data class HeatmapCell(
     val date: LocalDate,
     val column: Int,
     val row: Int,
-    /** Opacity between [DailyHeatmapLayout.MIN_LEVEL] and 1, or null for a day without data. */
+    /** Opacity between [DailyHeatmapLayout.MIN_LEVEL] and 1, or null for a day without accesses or data. */
     val level: Float?,
     val highlighted: Boolean,
 )
@@ -117,9 +118,15 @@ object DailyHeatmapLayout {
     /** At least a screenful, so a short span still fills the width, and every week past that. */
     fun columnCount(visibleColumns: Int, weeksNeeded: Int): Int = maxOf(visibleColumns, weeksNeeded)
 
-    /** Equal to 0.3 for an empty day and 1 for the busiest one, linear between. */
-    fun level(count: Int, max: Int): Float =
-        if (max <= 0) MIN_LEVEL else MIN_LEVEL + (1f - MIN_LEVEL) * count.coerceIn(0, max) / max
+    /**
+     * Null for a day without accesses, which stays grey like a day without data.
+     * Otherwise 0.3 for a single access and 1 for the busiest day, linear between.
+     */
+    fun level(count: Int, max: Int): Float? = when {
+        count <= 0 -> null
+        max <= 1 -> 1f
+        else -> MIN_LEVEL + (1f - MIN_LEVEL) * (count.coerceAtMost(max) - 1) / (max - 1)
+    }
 
     fun cells(
         counts: Map<LocalDate, Int>,

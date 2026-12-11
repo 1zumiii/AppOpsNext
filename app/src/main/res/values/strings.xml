@@ -533,6 +533,9 @@
     <string name="new_app_policy_notification_pending_title">Rules pending: %1$s</string>
     <string name="history_not_loaded">History not loaded yet</string>
     <string name="history_snapshot_updated">Updated %1$s</string>
+    <string name="history_heatmap_day_accesses">%1$s accesses</string>
+    <string name="history_heatmap_day_details">Show this day\'s accesses</string>
+    <string name="history_heatmap_day_empty">No accesses on this day.</string>
     <string name="monitor_title">Access monitor</string>
     <string name="monitor_summary">Records the permission accesses that the system reports, and notifies you as configured.</string>
     <string name="monitor_notification_required">Notification permission must be enabled to receive monitoring alerts. Keep the monitoring notification channels enabled too.</string>

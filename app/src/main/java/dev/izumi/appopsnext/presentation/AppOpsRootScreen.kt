@@ -703,6 +703,10 @@ fun AppOpsRootScreen(
                             onPermissionsChanged = onHistoryPermissionsChanged,
                             onPermissionOrderChanged =
                                 onHistoryPermissionOrderChanged,
+                            onAppSelected = { app ->
+                                selectedApp = app
+                                onAppSelected(app)
+                            },
                             bottomBar = navigationBar,
                         )
                     } else if (showHistoryAppStatistics) {

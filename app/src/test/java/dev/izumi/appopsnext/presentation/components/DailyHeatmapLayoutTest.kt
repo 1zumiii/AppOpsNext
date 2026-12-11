@@ -11,11 +11,13 @@ import org.junit.Test
 
 class DailyHeatmapLayoutTest {
     @Test
-    fun `level runs from 30 percent for an empty day to full for the busiest`() {
-        assertEquals(0.3f, DailyHeatmapLayout.level(0, 10), 0.0001f)
-        assertEquals(0.65f, DailyHeatmapLayout.level(5, 10), 0.0001f)
-        assertEquals(1f, DailyHeatmapLayout.level(10, 10), 0.0001f)
-        assertEquals(0.3f, DailyHeatmapLayout.level(0, 0), 0.0001f)
+    fun `level runs from 30 percent for one access to full for the busiest, and empty days have none`() {
+        assertNull(DailyHeatmapLayout.level(0, 10))
+        assertNull(DailyHeatmapLayout.level(0, 0))
+        assertEquals(0.3f, DailyHeatmapLayout.level(1, 10)!!, 0.0001f)
+        assertEquals(0.65f, DailyHeatmapLayout.level(5, 9)!!, 0.0001f)
+        assertEquals(1f, DailyHeatmapLayout.level(10, 10)!!, 0.0001f)
+        assertEquals(1f, DailyHeatmapLayout.level(1, 1)!!, 0.0001f)
     }
 
     @Test
@@ -49,7 +51,8 @@ class DailyHeatmapLayoutTest {
         val byDate = cells.associateBy { it.date }
         assertNull(byDate.getValue(LocalDate.of(2026, 11, 30)).level)
         assertEquals(1f, byDate.getValue(LocalDate.of(2026, 12, 3)).level!!, 0.0001f)
-        assertEquals(0.65f, byDate.getValue(today).level!!, 0.0001f)
+        assertEquals(0.3f + 0.7f / 3, byDate.getValue(today).level!!, 0.0001f)
+        assertNull(byDate.getValue(LocalDate.of(2026, 12, 6)).level)
         assertEquals(1, byDate.getValue(today).column)
         assertEquals(0, byDate.getValue(today).row)
         assertTrue(byDate.getValue(LocalDate.of(2026, 12, 6)).highlighted)

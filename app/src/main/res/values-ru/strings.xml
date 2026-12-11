@@ -529,6 +529,9 @@
     <string name="new_app_policy_notification_pending_title">Ожидают правила: %1$s</string>
     <string name="history_not_loaded">История ещё не загружена</string>
     <string name="history_snapshot_updated">Обновлено: %1$s</string>
+    <string name="history_heatmap_day_accesses">Доступов: %1$s</string>
+    <string name="history_heatmap_day_details">Показать доступы за этот день</string>
+    <string name="history_heatmap_day_empty">В этот день доступов не было.</string>
     <string name="monitor_title">Мониторинг доступа</string>
     <string name="monitor_summary">Фиксирует системные события доступа к разрешениям и отправляет уведомления по вашим настройкам.</string>
     <string name="monitor_notification_required">Для получения оповещений мониторинга необходимо разрешить уведомления. Также не отключайте каналы уведомлений мониторинга.</string>
