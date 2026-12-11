@@ -532,6 +532,7 @@
     <string name="history_heatmap_day_accesses">Доступов: %1$s</string>
     <string name="history_heatmap_day_details">Показать доступы за этот день</string>
     <string name="history_heatmap_day_empty">В этот день доступов не было.</string>
+    <string name="history_heatmap_day_description">%1$s, %2$s</string>
     <string name="monitor_title">Мониторинг доступа</string>
     <string name="monitor_summary">Фиксирует системные события доступа к разрешениям и отправляет уведомления по вашим настройкам.</string>
     <string name="monitor_notification_required">Для получения оповещений мониторинга необходимо разрешить уведомления. Также не отключайте каналы уведомлений мониторинга.</string>

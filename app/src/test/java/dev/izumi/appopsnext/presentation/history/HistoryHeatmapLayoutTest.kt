@@ -51,6 +51,16 @@ class HistoryHeatmapLayoutTest {
     }
 
     @Test
+    fun `accessibility nodes cover the days with data on the grid`() {
+        val days = HistoryHeatmapLayout.days(gridStart, dataStart, today)
+        assertEquals(30, days.size)
+        assertEquals(dataStart, days.first())
+        assertEquals(today, days.last())
+        assertEquals(gridStart, HistoryHeatmapLayout.days(gridStart, today.minusYears(1), today).first())
+        assertEquals(emptyList<LocalDate>(), HistoryHeatmapLayout.days(gridStart, today.plusDays(1), today))
+    }
+
+    @Test
     fun `panel sits opposite the picked day and moves only past the margin`() {
         assertTrue(HistoryHeatmapLayout.panelOnStart(column = 15, previousOnStart = false))
         assertFalse(HistoryHeatmapLayout.panelOnStart(column = 5, previousOnStart = true))

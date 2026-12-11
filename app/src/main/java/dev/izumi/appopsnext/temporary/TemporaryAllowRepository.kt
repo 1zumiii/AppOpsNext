@@ -58,12 +58,13 @@ internal object TemporaryAllowCodec {
             displayedOriginalMode.name,
             appliedMode.name,
             awaitingUidReadback,
+            unknownSinceMillis ?: "",
         ).joinToString("|")
     }
 
     fun decode(value: String): TemporaryAllow? {
         val fields = value.split('|')
-        if (fields.size !in 7..11) return null
+        if (fields.size !in 7..12) return null
         val originalMode = AppOpMode.entries.firstOrNull { it.name == fields[4] } ?: return null
         return TemporaryAllow(
             target = GuardWriteTarget(fields[0], fields[1].toIntOrNull() ?: return null, fields[2]),
@@ -75,6 +76,7 @@ internal object TemporaryAllowCodec {
             displayedOriginalMode = AppOpMode.entries.firstOrNull { it.name == fields.getOrNull(8) } ?: originalMode,
             appliedMode = AppOpMode.entries.firstOrNull { it.name == fields.getOrNull(9) } ?: AppOpMode.ALLOW,
             awaitingUidReadback = fields.getOrNull(10) == "true",
+            unknownSinceMillis = fields.getOrNull(11)?.toLongOrNull(),
         )
     }
 }

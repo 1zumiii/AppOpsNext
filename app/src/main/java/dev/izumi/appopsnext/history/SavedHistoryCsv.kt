@@ -33,13 +33,13 @@ object SavedHistoryCsv {
                 listOf(
                     formatter.format(Instant.ofEpochMilli(event.accessTimeMillis).atZone(zoneId)),
                     event.packageName,
-                    resolved.app.label,
+                    plainText(resolved.app.label),
                     event.operationName,
                     event.accessCount.toString(),
                     event.durationMillis?.toString().orEmpty(),
                     event.uid.toString(),
                     event.uidState,
-                    event.attributionTag.orEmpty(),
+                    plainText(event.attributionTag.orEmpty()),
                 )
             }
         return buildString {
@@ -51,6 +51,14 @@ object SavedHistoryCsv {
         }
     }
 
+    /**
+     * App names and attribution tags come from other apps. Spreadsheet apps read a cell
+     * that starts like a formula as one, so such text gets a leading apostrophe, which
+     * they show as text and leave out of the cell.
+     */
+    internal fun plainText(value: String): String =
+        if (value.firstOrNull() in FORMULA_STARTS) "'$value" else value
+
     /** Quotes a field only when it holds a separator, a quote or a line break. */
     internal fun field(value: String): String =
         if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
@@ -60,4 +68,5 @@ object SavedHistoryCsv {
         }
 
     private const val BYTE_ORDER_MARK = 0xFEFF.toChar()
+    private val FORMULA_STARTS = setOf('=', '+', '-', '@', '\t', '\r')
 }

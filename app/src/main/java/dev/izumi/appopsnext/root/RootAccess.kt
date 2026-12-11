@@ -33,6 +33,7 @@ object RootAccess {
     private const val SHELL_TIMEOUT_SECONDS = 30L
     private const val MAX_AUTO_RETRIES = 3
     private const val AUTO_RETRY_DELAY_MILLIS = 2_000L
+    private const val BIND_TIMEOUT_MILLIS = 20_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
@@ -47,7 +48,7 @@ object RootAccess {
 
     // Touched on the main thread only.
     private var started = false
-    private var bindPending = false
+    private val binds = RootBindAttempts()
     private var autoRetries = 0
 
     private val readyListeners = CopyOnWriteArraySet<() -> Unit>()
@@ -57,7 +58,7 @@ object RootAccess {
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            bindPending = false
+            binds.finished()
             val connected = runCatching {
                 IRootBridge.Stub.asInterface(binder).also {
                     binder.linkToDeath(deathRecipient, 0)
@@ -74,7 +75,7 @@ object RootAccess {
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            onBridgeLost("disconnected")
+            if (bridge == null) onBindFailed("disconnected before connecting") else onBridgeLost("disconnected")
         }
     }
 
@@ -110,7 +111,7 @@ object RootAccess {
 
     private fun requestShell() {
         mainHandler.post {
-            if (bridge != null || bindPending) return@post
+            if (bridge != null || binds.pending) return@post
             mutableState.value = ShizukuState.AwaitingGrant
             executor.execute {
                 Shell.getCachedShell()?.takeIf { !it.isRoot }?.let { runCatching { it.close() } }
@@ -123,15 +124,32 @@ object RootAccess {
     }
 
     private fun bindBridge() {
-        if (bridge != null || bindPending) return
-        bindPending = true
+        if (bridge != null || binds.pending) return
+        val attempt = binds.begin()
         runCatching {
             RootService.bind(Intent(appContext, RootBridgeService::class.java), connection)
         }.onFailure { error ->
-            bindPending = false
+            binds.finished()
             Log.w(TAG, "Unable to bind the root bridge", error)
             mutableState.value = ShizukuState.Failure(ShizukuFailureReason.STATE_READ_FAILED)
+            return
         }
+        // A bind that never connects would otherwise hold every later request back.
+        // A connection that still arrives later is taken as usual.
+        mainHandler.postDelayed({
+            if (binds.expire(attempt) && bridge == null) {
+                Log.w(TAG, "Root bridge did not connect in time")
+                mutableState.value = ShizukuState.Failure(ShizukuFailureReason.STATE_READ_FAILED)
+            }
+        }, BIND_TIMEOUT_MILLIS)
+    }
+
+    /** The root process ended before the bridge connected. Leaves the way open for a new request. */
+    private fun onBindFailed(reason: String) {
+        if (!binds.pending) return
+        binds.finished()
+        Log.w(TAG, "Root bridge bind failed: $reason")
+        mutableState.value = ShizukuState.Failure(ShizukuFailureReason.STATE_READ_FAILED)
     }
 
     private fun onBridgeLost(reason: String) {
@@ -139,7 +157,7 @@ object RootAccess {
         Log.w(TAG, "Root bridge lost: $reason")
         runCatching { lost.asBinder().unlinkToDeath(deathRecipient, 0) }
         bridge = null
-        bindPending = false
+        binds.finished()
         lostListeners.forEach { it() }
         // The root process ended while root is still granted, so start it
         // again, a few times only, in case it keeps ending.

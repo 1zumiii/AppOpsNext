@@ -14,6 +14,8 @@ internal data class TemporaryAllow(
     val displayedOriginalMode: AppOpMode = originalMode,
     val appliedMode: AppOpMode = AppOpMode.ALLOW,
     val awaitingUidReadback: Boolean = false,
+    /** Since when the foreground state could not be read while in use, without a reading since. */
+    val unknownSinceMillis: Long? = null,
 ) {
     enum class Phase { WAITING_TO_OPEN, IN_USE, RESTORING }
 
@@ -23,18 +25,29 @@ internal data class TemporaryAllow(
             onScreen == true -> copy(phase = Phase.IN_USE)
             else -> this
         }
-        Phase.IN_USE -> {
-            if (onScreen == false) {
+        Phase.IN_USE -> when (onScreen) {
+            true -> copy(offScreenSinceMillis = null, unknownSinceMillis = null)
+            false -> {
                 val since = offScreenSinceMillis?.takeIf { it <= now } ?: now
-                if (now - since >= LEAVE_GRACE_MILLIS) restoring() else copy(offScreenSinceMillis = since)
-            } else {
-                copy(offScreenSinceMillis = null)
+                if (now - since >= LEAVE_GRACE_MILLIS) {
+                    restoring()
+                } else {
+                    copy(offScreenSinceMillis = since, unknownSinceMillis = null)
+                }
+            }
+            // A short gap in the readings keeps the time already counted off screen without
+            // adding to it. A state that stays unreadable ends the grant, since nothing could
+            // then tell that the app was left, and the restore waits for a writable backend.
+            null -> {
+                val since = unknownSinceMillis?.takeIf { it <= now } ?: now
+                if (now - since >= UNKNOWN_LIMIT_MILLIS) restoring() else copy(unknownSinceMillis = since)
             }
         }
         Phase.RESTORING -> this
     }
 
-    fun restoring(): TemporaryAllow = copy(phase = Phase.RESTORING, offScreenSinceMillis = null)
+    fun restoring(): TemporaryAllow =
+        copy(phase = Phase.RESTORING, offScreenSinceMillis = null, unknownSinceMillis = null)
 
     /** Returns true when the record can be removed. The caller holds the device write queue. */
     suspend fun restoreIfStillAllowed(
@@ -55,5 +68,6 @@ internal data class TemporaryAllow(
     companion object {
         const val OPEN_WINDOW_MILLIS = 120_000L
         const val LEAVE_GRACE_MILLIS = 15_000L
+        const val UNKNOWN_LIMIT_MILLIS = 60_000L
     }
 }

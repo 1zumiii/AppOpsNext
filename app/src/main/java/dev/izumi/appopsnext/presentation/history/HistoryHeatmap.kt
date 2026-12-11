@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -44,8 +47,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.presentation.components.DailyHeatmapLayout
@@ -178,6 +185,18 @@ fun HistoryHeatmap(
                 )
             }
         }
+        // The grid is drawn and touched as one canvas. These nodes give each day with data its
+        // own entry for TalkBack and other accessibility services, and take no touches.
+        HeatmapDayNodes(
+            days = remember(gridStart, dataStart, dataEnd) {
+                HistoryHeatmapLayout.days(gridStart, dataStart, dataEnd)
+            },
+            gridStart = gridStart,
+            counts = counts,
+            cell = cell,
+            step = cell + gap,
+            onOpenDay = onOpenDay,
+        )
         AnimatedVisibility(
             visible = selected != null,
             enter = fadeIn(),
@@ -196,6 +215,48 @@ fun HistoryHeatmap(
                     onOpen = { onOpenDay(day) },
                 )
             }
+        }
+    }
+}
+
+/** One node per day, placed over its cell, that reads the day and opens it when it has accesses. */
+@Composable
+private fun HeatmapDayNodes(
+    days: List<LocalDate>,
+    gridStart: LocalDate,
+    counts: Map<LocalDate, Int>,
+    cell: Dp,
+    step: Dp,
+    onOpenDay: (LocalDate) -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val openLabel = stringResource(R.string.history_heatmap_day_details)
+    days.forEach { day ->
+        key(day) {
+            val count = counts[day] ?: 0
+            val description = stringResource(
+                R.string.history_heatmap_day_description,
+                formatHeatmapDay(day, withYear = false),
+                stringResource(R.string.history_heatmap_day_accesses, numberFormat.format(count)),
+            )
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = step * HistoryHeatmapLayout.columnOf(day, gridStart),
+                        y = step * HistoryHeatmapLayout.rowOf(day, gridStart),
+                    )
+                    .size(cell)
+                    .semantics {
+                        contentDescription = description
+                        if (count > 0) {
+                            onClick(label = openLabel) {
+                                onOpenDay(day)
+                                true
+                            }
+                        }
+                    },
+            )
         }
     }
 }
@@ -287,6 +348,13 @@ object HistoryHeatmapLayout {
 
     fun gridStart(dataEnd: LocalDate, firstDayOfWeek: DayOfWeek): LocalDate =
         dataEnd.with(TemporalAdjusters.previousOrSame(firstDayOfWeek)).minusWeeks(COLUMNS - 1L)
+
+    /** The days the grid shows with data, oldest first. */
+    fun days(gridStart: LocalDate, dataStart: LocalDate, dataEnd: LocalDate): List<LocalDate> {
+        val first = maxOf(gridStart, dataStart)
+        if (first.isAfter(dataEnd)) return emptyList()
+        return (0..ChronoUnit.DAYS.between(first, dataEnd)).map(first::plusDays)
+    }
 
     fun columnOf(day: LocalDate, gridStart: LocalDate): Int =
         (ChronoUnit.DAYS.between(gridStart, day) / ROWS).toInt()

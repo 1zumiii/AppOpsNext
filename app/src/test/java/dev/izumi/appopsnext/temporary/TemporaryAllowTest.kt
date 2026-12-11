@@ -30,12 +30,56 @@ class TemporaryAllowTest {
         assertEquals(active.restoring(), away.advance(false, leftAt + TemporaryAllow.LEAVE_GRACE_MILLIS))
     }
 
-    @Test fun `returning or losing the foreground signal resets the grace period`() {
+    @Test fun `returning to the app resets the grace period`() {
         val active = entry.advance(true, start)
         val away = active.advance(false, start + 1_000)
         assertEquals(active, away.advance(true, start + 10_000))
-        assertEquals(active, away.advance(null, start + 10_000))
         assertEquals(start + 20_000, active.advance(false, start + 20_000).offScreenSinceMillis)
+    }
+
+    @Test fun `a short gap in the foreground signal keeps the time already off screen`() {
+        val active = entry.advance(true, start)
+        var current = active.advance(false, start)
+        var now = start
+        // Readings that keep alternating with failures still end the grant after the grace period.
+        while (current.phase == Phase.IN_USE) {
+            now += 3_000
+            current = current.advance(if ((now / 3_000) % 2 == 0L) null else false, now)
+            assertTrue("still in use at ${now - start}", now - start <= TemporaryAllow.LEAVE_GRACE_MILLIS + 3_000)
+        }
+        assertEquals(Phase.RESTORING, current.phase)
+        assertNull(current.unknownSinceMillis)
+    }
+
+    @Test fun `a gap alone neither restores early nor clears the off-screen time`() {
+        val away = entry.advance(true, start).advance(false, start)
+        val gap = away.advance(null, start + 5_000)
+        assertEquals(start, gap.offScreenSinceMillis)
+        assertEquals(start + 5_000, gap.unknownSinceMillis)
+        assertEquals(Phase.IN_USE, gap.advance(null, start + 30_000).phase)
+        val back = gap.advance(true, start + 31_000)
+        assertNull(back.offScreenSinceMillis)
+        assertNull(back.unknownSinceMillis)
+    }
+
+    @Test fun `a foreground state that stays unreadable ends the grant`() {
+        val active = entry.advance(true, start)
+        var current = active
+        var now = start
+        while (now - start < TemporaryAllow.UNKNOWN_LIMIT_MILLIS) {
+            current = current.advance(null, now)
+            assertEquals(Phase.IN_USE, current.phase)
+            now += 3_000
+        }
+        assertEquals(Phase.RESTORING, current.advance(null, now).phase)
+        // A reading in between starts the limit again.
+        val read = active.advance(null, start).advance(true, start + 50_000)
+        assertEquals(Phase.IN_USE, read.advance(null, start + 70_000).phase)
+    }
+
+    @Test fun `an unreadable stretch recorded before process restart is still honored`() {
+        val gap = entry.advance(true, start).advance(false, start).advance(null, start + 2_000)
+        assertEquals(gap, TemporaryAllowCodec.decode(TemporaryAllowCodec.encode(gap)))
     }
 
     @Test fun `a grace period recorded before process restart is still honored`() {
@@ -62,7 +106,7 @@ class TemporaryAllowTest {
         val restoring = entry.copy(phase = Phase.RESTORING)
         assertEquals(restoring, restoring.advance(true, start))
         val encoded = TemporaryAllowCodec.encode(entry).split('|')
-        for (fieldCount in 7..8) {
+        for (fieldCount in 7..12) {
             assertEquals(entry, TemporaryAllowCodec.decode(encoded.take(fieldCount).joinToString("|")))
         }
         assertNull(TemporaryAllowCodec.decode("invalid"))

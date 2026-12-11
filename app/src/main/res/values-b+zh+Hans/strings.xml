@@ -530,6 +530,7 @@
     <string name="history_heatmap_day_accesses">访问 %1$s 次</string>
     <string name="history_heatmap_day_details">查看当天的访问</string>
     <string name="history_heatmap_day_empty">当天没有访问记录。</string>
+    <string name="history_heatmap_day_description">%1$s，%2$s</string>
     <string name="monitor_title">访问监测</string>
     <string name="monitor_summary">记录系统上报的权限访问，并按设置发出通知。</string>
     <string name="monitor_notification_required">此功能的访问提醒需要开启通知权限才能生效。请同时保持监测相关通知类别开启。</string>
