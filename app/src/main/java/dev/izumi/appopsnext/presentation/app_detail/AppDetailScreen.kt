@@ -44,6 +44,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import dev.izumi.appopsnext.appops.AppOpRuntimePermissionCatalog
 import dev.izumi.appopsnext.presentation.components.FavoriteIntroSheet
 import dev.izumi.appopsnext.presentation.components.FavoriteOperationRow
 import dev.izumi.appopsnext.presentation.components.FavoriteOperations
@@ -381,8 +382,8 @@ private fun DetailContent(
     val entries = snapshot?.entries.orEmpty()
     val application = context.applicationContext as AppOpsNextApplication
     val settings = application.userSettingsRepository
-    val requestedPermissions = key(app, showRelated, waitingForBackend) {
-        if (showRelated == true && !waitingForBackend) {
+    val requestedPermissions = key(app, waitingForBackend) {
+        if (!waitingForBackend) {
             val permissionFlow = remember(app) {
                 application.installedAppsRepository.observeRequestedPermissions(
                     app = app,
@@ -407,12 +408,22 @@ private fun DetailContent(
                         defaultModes = application.structuredAppOpsReads.detailDefaultModes,
                         derivesModesForExclusiveUid =
                             requestedPermissions.hasExclusiveUid && RuntimePermissionAppOpsMapping.isEnabled(),
+                        operationsByPermission = application.structuredAppOpsReads.operationsByPermission,
                     )
                 }
             }.value
         } else {
             null
         }
+    }
+    val declaredOperations = remember(requestedPermissions, platformEvidence) {
+        val declarations = (requestedPermissions as? RequestedPermissions.Available)?.names
+            ?: return@remember emptyList()
+        AppOpRuntimePermissionCatalog.operationsForDeclarations(
+            permissions = declarations,
+            permissionToOp = AppOpsManager::permissionToOp,
+            platformOperationsByPermission = platformEvidence?.operationsByPermission.orEmpty(),
+        ).toList()
     }
     val temporaryAllowController = application.temporaryAllowController
     val temporaryAllows by temporaryAllowController.active.collectAsStateWithLifecycle(initialValue = null)
@@ -474,12 +485,13 @@ private fun DetailContent(
     LaunchedEffect(seenChangedElsewhere) {
         if (seenChangedElsewhere.isNotEmpty()) application.appOpChangeDriftMonitor.refresh()
     }
-    val allDisplayItems = remember(snapshot != null, entries, context, alternateContext) {
+    val allDisplayItems = remember(snapshot != null, entries, declaredOperations, context, alternateContext) {
         if (snapshot == null) emptyList() else AppOpDisplayCatalog.build(
             entries = entries,
             query = "",
             labelResolver = context::getString,
             alternateLabelResolver = alternateContext::getString,
+            extraOperations = declaredOperations,
         )
     }
     val awaitingRows = snapshot == null || AppDetailPermissionFilter.rowsAreLoading(
@@ -494,12 +506,13 @@ private fun DetailContent(
     val showingCachedRows = cachedRows != null
     val visibleEntries = cachedRows?.entries ?: entries
     val visibleRelatedOperations = if (showingCachedRows) cachedRows?.relatedOperations else relatedOperations
-    val completeDisplayItems = remember(cachedRows, context, alternateContext, allDisplayItems) {
+    val completeDisplayItems = remember(cachedRows, declaredOperations, context, alternateContext, allDisplayItems) {
         if (cachedRows != null) AppOpDisplayCatalog.build(
             entries = cachedRows.entries,
             query = "",
             labelResolver = context::getString,
             alternateLabelResolver = alternateContext::getString,
+            extraOperations = (declaredOperations + cachedRows.relatedOperations.orEmpty()).distinct(),
         ) else allDisplayItems
     }
     val showPermissionSkeleton = SHOW_PERMISSION_SKELETON &&
@@ -507,7 +520,7 @@ private fun DetailContent(
         !showingCachedRows
     val permissionRowsLoading = (awaitingRows && !showingCachedRows) || showPermissionSkeleton
     val displayItems = remember(
-        visibleEntries, searchQuery, context, alternateContext, completeDisplayItems,
+        visibleEntries, searchQuery, declaredOperations, context, alternateContext, completeDisplayItems,
         visibleRelatedOperations, permissionRowsLoading,
     ) {
         when {
@@ -517,6 +530,7 @@ private fun DetailContent(
                 query = searchQuery,
                 labelResolver = context::getString,
                 alternateLabelResolver = alternateContext::getString,
+                extraOperations = declaredOperations,
             )
             visibleRelatedOperations != null -> completeDisplayItems.filter {
                 AppOpNames.shellName(it.operationName) in visibleRelatedOperations

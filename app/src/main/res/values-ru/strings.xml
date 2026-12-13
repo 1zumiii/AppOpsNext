@@ -437,6 +437,7 @@
     <string name="app_op_label_write_calendar">Изменение календаря</string>
     <string name="app_op_label_read_external_storage">Чтение общего хранилища</string>
     <string name="app_op_label_write_external_storage">Запись в общее хранилище</string>
+    <string name="app_op_label_manage_external_storage">Доступ ко всем файлам</string>
     <string name="app_op_label_read_media_audio">Музыка и аудио</string>
     <string name="app_op_label_read_media_video">Видео</string>
     <string name="app_op_label_read_media_images">Фото</string>
@@ -446,6 +447,7 @@
     <string name="app_op_label_bluetooth_connect">Подключение к устройствам Bluetooth</string>
     <string name="app_op_label_bluetooth_advertise">Трансляция Bluetooth</string>
     <string name="app_op_label_nearby_wifi">Устройства Wi-Fi поблизости</string>
+    <string name="app_op_label_change_wifi_state">Управление Wi-Fi</string>
     <string name="app_op_label_uwb_ranging">Определение расстояния UWB</string>
     <string name="app_op_label_overlay">Поверх других приложений</string>
     <string name="app_op_label_picture_in_picture">Картинка в картинке</string>
@@ -457,6 +459,8 @@
     <string name="app_op_label_activate_vpn">Активация VPN</string>
     <string name="app_op_label_establish_vpn">Создание VPN-службы</string>
     <string name="app_op_label_install_packages">Установка неизвестных приложений</string>
+    <string name="app_op_label_delete_packages">Удаление приложений</string>
+    <string name="app_op_label_write_settings">Изменение системных настроек</string>
     <string name="app_op_label_exact_alarm">Точные будильники и напоминания</string>
     <string name="app_op_label_usage_stats">Доступ к данным об использовании</string>
     <string name="app_op_label_device_identifiers">Идентификаторы устройства</string>

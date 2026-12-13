@@ -96,6 +96,10 @@ class AppOpDisplayCatalogTest {
             listOf("RUN_IN_BACKGROUND"),
             build(entries, "run_in"),
         )
+        assertEquals(
+            listOf("WAKE_LOCK"),
+            build(emptyList(), "wake lock"),
+        )
     }
 
     private fun build(

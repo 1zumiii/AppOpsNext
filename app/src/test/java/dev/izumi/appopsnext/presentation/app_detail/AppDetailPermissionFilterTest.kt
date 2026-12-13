@@ -51,7 +51,7 @@ class AppDetailPermissionFilterTest {
         assertEquals(
             setOf(
                 "CAMERA", "READ_CLIPBOARD", "WRITE_CLIPBOARD", "RECORD_AUDIO",
-                "VENDOR_PRIVATE_OP", "RUN_IN_BACKGROUND", "POST_NOTIFICATION",
+                "VENDOR_PRIVATE_OP", "RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND", "POST_NOTIFICATION",
             ),
             allItems.map { it.operationName }.filter { it in related }.toSet(),
         )
@@ -84,7 +84,10 @@ class AppDetailPermissionFilterTest {
             platform = unknownPlatform,
         ).orEmpty()
 
-        assertEquals(setOf("GPS", "COARSE_LOCATION", "READ_CLIPBOARD", "WRITE_CLIPBOARD"), related)
+        assertEquals(
+            setOf("GPS", "COARSE_LOCATION", "READ_CLIPBOARD", "WRITE_CLIPBOARD", "RUN_ANY_IN_BACKGROUND", "RUN_IN_BACKGROUND"),
+            related,
+        )
     }
 
     @Test
@@ -122,6 +125,7 @@ class AppDetailPermissionFilterTest {
             setOf(
                 "RECORD_AUDIO", "READ_CONTACTS", "SEND_SMS", "FINE_LOCATION", "WRITE_CALENDAR",
                 "VENDOR_PRIVATE_OP", "READ_CLIPBOARD", "WRITE_CLIPBOARD",
+                "RUN_ANY_IN_BACKGROUND", "RUN_IN_BACKGROUND",
             ),
             resolve(exclusiveUid = true),
         )
@@ -134,7 +138,48 @@ class AppDetailPermissionFilterTest {
             AppDetailPermissionFilter.relatedOperations(declarations, emptyList(), emptyList(), { null }, unknownPlatform)
 
         assertNull(resolve(null))
-        assertEquals(setOf("READ_CLIPBOARD", "WRITE_CLIPBOARD"), resolve(emptySet()))
+        assertEquals(
+            setOf("READ_CLIPBOARD", "WRITE_CLIPBOARD", "RUN_ANY_IN_BACKGROUND", "RUN_IN_BACKGROUND"),
+            resolve(emptySet()),
+        )
+    }
+
+    @Test
+    fun `declared special and platform-mapped ops appear as default rows even when snapshot is empty`() {
+        val declarations = setOf(
+            Manifest.permission.MANAGE_EXTERNAL_STORAGE,
+            Manifest.permission.REQUEST_DELETE_PACKAGES,
+            "android.permission.TURN_SCREEN_ON",
+        )
+        val platform = AppDetailPermissionFilter.PlatformEvidence(
+            operationsByPermission = mapOf(
+                "android.permission.TURN_SCREEN_ON" to listOf("TURN_SCREEN_ON"),
+            ),
+        )
+        val declaredOps = dev.izumi.appopsnext.appops.AppOpRuntimePermissionCatalog.operationsForDeclarations(
+            permissions = declarations,
+            permissionToOp = { null },
+            platformOperationsByPermission = platform.operationsByPermission,
+        ).toList()
+        val related = AppDetailPermissionFilter.relatedOperations(
+            declarations = declarations,
+            snapshotEntries = emptyList(),
+            managedOperations = emptyList(),
+            permissionToOp = { null },
+            platform = platform,
+        ).orEmpty()
+        val items = AppOpDisplayCatalog.build(
+            entries = emptyList(),
+            query = "",
+            labelResolver = Int::toString,
+            extraOperations = declaredOps,
+        )
+        val visible = items.filter { it.operationName in related }.associateBy { it.operationName }
+
+        for (op in listOf("MANAGE_EXTERNAL_STORAGE", "REQUEST_DELETE_PACKAGES", "TURN_SCREEN_ON")) {
+            assertTrue("Expected $op in visible detail rows", op in visible)
+            assertTrue("Expected $op to be implicit default", visible.getValue(op).isImplicitDefault)
+        }
     }
 
     @Test

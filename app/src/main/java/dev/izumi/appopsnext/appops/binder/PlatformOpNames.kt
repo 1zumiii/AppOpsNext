@@ -39,4 +39,12 @@ internal object PlatformOpNames {
             .getMethod("opToDefaultMode", Int::class.java)
             .invoke(null, code) as Int
     }.getOrNull()
+
+    /** Android permission paired with [code], or null when the op has none or reflection is blocked. */
+    fun permission(code: Int): String? = runCatching {
+        HiddenApiAccess.ensureExempted()
+        AppOpsManager::class.java
+            .getMethod("opToPermission", Int::class.java)
+            .invoke(null, code) as String?
+    }.getOrNull()
 }

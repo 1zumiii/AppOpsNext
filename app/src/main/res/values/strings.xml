@@ -441,6 +441,7 @@
     <string name="app_op_label_write_calendar">Modify calendar</string>
     <string name="app_op_label_read_external_storage">Read shared storage</string>
     <string name="app_op_label_write_external_storage">Write shared storage</string>
+    <string name="app_op_label_manage_external_storage">All files access</string>
     <string name="app_op_label_read_media_audio">Music and audio</string>
     <string name="app_op_label_read_media_video">Videos</string>
     <string name="app_op_label_read_media_images">Photos</string>
@@ -450,6 +451,7 @@
     <string name="app_op_label_bluetooth_connect">Connect to Bluetooth devices</string>
     <string name="app_op_label_bluetooth_advertise">Bluetooth advertising</string>
     <string name="app_op_label_nearby_wifi">Nearby Wi-Fi devices</string>
+    <string name="app_op_label_change_wifi_state">Wi-Fi control</string>
     <string name="app_op_label_uwb_ranging">UWB ranging</string>
     <string name="app_op_label_overlay">Display over other apps</string>
     <string name="app_op_label_picture_in_picture">Picture-in-picture</string>
@@ -461,6 +463,8 @@
     <string name="app_op_label_activate_vpn">Activate VPN</string>
     <string name="app_op_label_establish_vpn">Establish VPN service</string>
     <string name="app_op_label_install_packages">Install unknown apps</string>
+    <string name="app_op_label_delete_packages">Uninstall apps</string>
+    <string name="app_op_label_write_settings">Modify system settings</string>
     <string name="app_op_label_exact_alarm">Exact alarms</string>
     <string name="app_op_label_usage_stats">Usage access</string>
     <string name="app_op_label_device_identifiers">Device identifiers</string>

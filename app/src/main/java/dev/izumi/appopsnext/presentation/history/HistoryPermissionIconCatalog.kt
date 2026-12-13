@@ -62,6 +62,7 @@ internal object HistoryPermissionIconCatalog {
         "READ_DEVICE_IDENTIFIERS" to visual(R.drawable.ic_ph_identification_card),
         "READ_EXTERNAL_STORAGE" to visual(R.drawable.ic_ph_folder_simple),
         "WRITE_EXTERNAL_STORAGE" to visual(R.drawable.ic_ph_folder_simple),
+        "MANAGE_EXTERNAL_STORAGE" to visual(R.drawable.ic_ph_folder_simple),
 
         // Sensors and nearby devices
         "BODY_SENSORS" to visual(R.drawable.ic_ph_heartbeat),
@@ -70,6 +71,7 @@ internal object HistoryPermissionIconCatalog {
         "BLUETOOTH_ADVERTISE" to visual(R.drawable.ic_ph_bluetooth),
         "BLUETOOTH_CONNECT" to visual(R.drawable.ic_ph_bluetooth_connected),
         "NEARBY_WIFI_DEVICES" to visual(R.drawable.ic_ph_wifi_high),
+        "CHANGE_WIFI_STATE" to visual(R.drawable.ic_ph_wifi_high),
         "UWB_RANGING" to visual(R.drawable.ic_ph_broadcast),
 
         // System behaviour
@@ -84,6 +86,8 @@ internal object HistoryPermissionIconCatalog {
         "VIBRATE" to visual(R.drawable.ic_ph_vibrate),
         "GET_USAGE_STATS" to visual(R.drawable.ic_ph_chart_bar),
         "REQUEST_INSTALL_PACKAGES" to visual(R.drawable.ic_ph_package),
+        "REQUEST_DELETE_PACKAGES" to visual(R.drawable.ic_ph_trash),
+        "WRITE_SETTINGS" to visual(R.drawable.ic_ph_gear),
         "ACCESS_RESTRICTED_SETTINGS" to visual(R.drawable.ic_ph_lock_key),
         "ACTIVATE_VPN" to visual(R.drawable.ic_ph_network),
         "ESTABLISH_VPN_SERVICE" to visual(R.drawable.ic_ph_network),

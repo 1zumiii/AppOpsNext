@@ -435,6 +435,7 @@
     <string name="app_op_label_write_calendar">修改日历</string>
     <string name="app_op_label_read_external_storage">读取共享存储</string>
     <string name="app_op_label_write_external_storage">写入共享存储</string>
+    <string name="app_op_label_manage_external_storage">所有文件访问</string>
     <string name="app_op_label_read_media_audio">音乐和音频</string>
     <string name="app_op_label_read_media_video">视频</string>
     <string name="app_op_label_read_media_images">照片</string>
@@ -444,6 +445,7 @@
     <string name="app_op_label_bluetooth_connect">连接蓝牙设备</string>
     <string name="app_op_label_bluetooth_advertise">蓝牙广播</string>
     <string name="app_op_label_nearby_wifi">附近的 Wi-Fi 设备</string>
+    <string name="app_op_label_change_wifi_state">Wi-Fi 控制</string>
     <string name="app_op_label_uwb_ranging">超宽带测距</string>
     <string name="app_op_label_overlay">显示在其他应用上层</string>
     <string name="app_op_label_picture_in_picture">画中画</string>
@@ -455,6 +457,8 @@
     <string name="app_op_label_activate_vpn">启用 VPN</string>
     <string name="app_op_label_establish_vpn">建立 VPN 服务</string>
     <string name="app_op_label_install_packages">安装未知应用</string>
+    <string name="app_op_label_delete_packages">卸载应用</string>
+    <string name="app_op_label_write_settings">修改系统设置</string>
     <string name="app_op_label_exact_alarm">精确闹钟</string>
     <string name="app_op_label_usage_stats">使用情况访问</string>
     <string name="app_op_label_device_identifiers">设备标识符</string>

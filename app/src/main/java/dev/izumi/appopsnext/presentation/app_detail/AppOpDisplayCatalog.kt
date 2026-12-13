@@ -40,6 +40,7 @@ object AppOpDisplayCatalog {
         extraOperations: List<String> = emptyList(),
     ): List<AppOpDisplayItem> {
         val normalizedQuery = query.trim()
+        val normalizedOperationQuery = normalizedQuery.replace('_', ' ')
         val explicitItems = entries
             .groupBy { normalize(it.name) }
             .mapValues { (_, scopedEntries) ->
@@ -109,6 +110,10 @@ object AppOpDisplayCatalog {
                 normalizedQuery.isEmpty() ||
                     labelled.item.operationName.contains(
                         normalizedQuery,
+                        ignoreCase = true,
+                    ) ||
+                    labelled.item.operationName.replace('_', ' ').contains(
+                        normalizedOperationQuery,
                         ignoreCase = true,
                     ) ||
                     labelled.label?.contains(
@@ -372,6 +377,10 @@ object AppOpDisplayCatalog {
             R.string.app_op_label_write_external_storage,
             PRIORITY_FILES_AND_DEVICES,
         ),
+        "MANAGE_EXTERNAL_STORAGE" to Metadata(
+            R.string.app_op_label_manage_external_storage,
+            PRIORITY_FILES_AND_DEVICES,
+        ),
         "READ_MEDIA_AUDIO" to Metadata(
             R.string.app_op_label_read_media_audio,
             PRIORITY_FILES_AND_DEVICES,
@@ -406,6 +415,10 @@ object AppOpDisplayCatalog {
         ),
         "NEARBY_WIFI_DEVICES" to Metadata(
             R.string.app_op_label_nearby_wifi,
+            PRIORITY_FILES_AND_DEVICES,
+        ),
+        "CHANGE_WIFI_STATE" to Metadata(
+            R.string.app_op_label_change_wifi_state,
             PRIORITY_FILES_AND_DEVICES,
         ),
         "UWB_RANGING" to Metadata(
@@ -450,6 +463,14 @@ object AppOpDisplayCatalog {
         ),
         "REQUEST_INSTALL_PACKAGES" to Metadata(
             R.string.app_op_label_install_packages,
+            PRIORITY_SYSTEM_BEHAVIOR,
+        ),
+        "REQUEST_DELETE_PACKAGES" to Metadata(
+            R.string.app_op_label_delete_packages,
+            PRIORITY_SYSTEM_BEHAVIOR,
+        ),
+        "WRITE_SETTINGS" to Metadata(
+            R.string.app_op_label_write_settings,
             PRIORITY_SYSTEM_BEHAVIOR,
         ),
         "SCHEDULE_EXACT_ALARM" to Metadata(

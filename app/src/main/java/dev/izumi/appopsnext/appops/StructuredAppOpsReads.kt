@@ -47,6 +47,7 @@ class StructuredAppOpsReads internal constructor(
     private val onFailure: (AppOpsReadCapability, Throwable) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val defaultModeOf: (Int) -> Int? = PlatformOpNames::defaultMode,
+    private val permissionOf: (Int) -> String? = PlatformOpNames::permission,
 ) {
     constructor(
         packageManager: PackageManager,
@@ -101,6 +102,16 @@ class StructuredAppOpsReads internal constructor(
         buildMap {
             for (operation in opTable.orEmpty()) {
                 defaultMode(operation.shellName)?.let { put(operation.shellName, it) }
+            }
+        }
+    }
+
+    /** Resolve platform permission-to-op mappings once, on demand, for detail declarations. */
+    internal val operationsByPermission: Map<String, List<String>> by lazy {
+        buildMap<String, MutableList<String>> {
+            for (operation in opTable.orEmpty()) {
+                val permission = permissionOf(operation.code)?.takeIf(String::isNotBlank) ?: continue
+                getOrPut(permission) { mutableListOf() }.add(operation.shellName)
             }
         }
     }

@@ -11,9 +11,11 @@ object AppOpRuntimePermissionCatalog {
     internal fun operationsForDeclarations(
         permissions: Set<String>,
         permissionToOp: (String) -> String?,
+        platformOperationsByPermission: Map<String, List<String>> = emptyMap(),
     ): Set<String> = buildSet {
         for (permission in permissions) {
             permissionToOp(permission)?.let { add(AppOpNames.shellName(it)) }
+            platformOperationsByPermission[permission].orEmpty().mapTo(this, AppOpNames::shellName)
             addAll(operationsByPermission[permission].orEmpty())
             addAll(additionalOperationsByPermission[permission].orEmpty())
         }
@@ -46,6 +48,9 @@ object AppOpRuntimePermissionCatalog {
         "RECEIVE_SMS" to Manifest.permission.RECEIVE_SMS,
         "RECEIVE_MMS" to Manifest.permission.RECEIVE_MMS,
         "BODY_SENSORS" to Manifest.permission.BODY_SENSORS,
+        "READ_HEART_RATE" to "android.permission.health.READ_HEART_RATE",
+        "READ_SKIN_TEMPERATURE" to "android.permission.health.READ_SKIN_TEMPERATURE",
+        "READ_OXYGEN_SATURATION" to "android.permission.health.READ_OXYGEN_SATURATION",
         "ACTIVITY_RECOGNITION" to Manifest.permission.ACTIVITY_RECOGNITION,
         "READ_MEDIA_AUDIO" to Manifest.permission.READ_MEDIA_AUDIO,
         "READ_MEDIA_VIDEO" to Manifest.permission.READ_MEDIA_VIDEO,
@@ -63,6 +68,8 @@ object AppOpRuntimePermissionCatalog {
         Manifest.permission.READ_SMS to listOf("READ_ICC_SMS"),
         Manifest.permission.ACCESS_BACKGROUND_LOCATION to listOf("FINE_LOCATION", "COARSE_LOCATION"),
         Manifest.permission.ACCESS_WIFI_STATE to listOf("WIFI_SCAN"),
+        Manifest.permission.CHANGE_WIFI_STATE to listOf("CHANGE_WIFI_STATE"),
+        Manifest.permission.MANAGE_EXTERNAL_STORAGE to listOf("MANAGE_EXTERNAL_STORAGE"),
         Manifest.permission.READ_EXTERNAL_STORAGE to listOf("READ_EXTERNAL_STORAGE"),
         Manifest.permission.WRITE_EXTERNAL_STORAGE to listOf("WRITE_EXTERNAL_STORAGE"),
         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED to listOf("READ_MEDIA_VISUAL_USER_SELECTED"),
@@ -70,12 +77,14 @@ object AppOpRuntimePermissionCatalog {
         Manifest.permission.FOREGROUND_SERVICE to listOf("START_FOREGROUND"),
         Manifest.permission.GET_ACCOUNTS to listOf("GET_ACCOUNTS"),
         Manifest.permission.PACKAGE_USAGE_STATS to listOf("GET_USAGE_STATS"),
+        Manifest.permission.REQUEST_DELETE_PACKAGES to listOf("REQUEST_DELETE_PACKAGES"),
         Manifest.permission.REQUEST_INSTALL_PACKAGES to listOf("REQUEST_INSTALL_PACKAGES"),
         Manifest.permission.SCHEDULE_EXACT_ALARM to listOf("SCHEDULE_EXACT_ALARM"),
         Manifest.permission.SYSTEM_ALERT_WINDOW to listOf("SYSTEM_ALERT_WINDOW"),
         Manifest.permission.UWB_RANGING to listOf("UWB_RANGING"),
         Manifest.permission.VIBRATE to listOf("VIBRATE"),
         Manifest.permission.WAKE_LOCK to listOf("WAKE_LOCK"),
+        Manifest.permission.WRITE_SETTINGS to listOf("WRITE_SETTINGS"),
     )
 
     // Display evidence only. The write-time catalog above keeps its existing coverage.
