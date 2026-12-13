@@ -84,24 +84,27 @@ android {
     }
 }
 
-val nativeDaemonOutput =
+val nativeDaemonArm64Output =
     layout.buildDirectory.file(
         "native-daemon/main/arm64-v8a/appopsnextd",
     )
+val nativeDaemonArmv7Output =
+    layout.buildDirectory.file(
+        "native-daemon/main/armeabi-v7a/appopsnextd",
+    )
 val goExecutable =
     providers.environmentVariable("GO_EXECUTABLE").orElse("go")
+val daemonSources = rootProject.fileTree("daemon") {
+    include("**/*.go")
+    include("go.mod")
+}
 
-val buildNativeDaemon by tasks.registering(Exec::class) {
+val buildNativeDaemonArm64 by tasks.registering(Exec::class) {
     group = "build"
     description = "Builds the ARM64 native AppOps daemon."
     workingDir = rootProject.file("daemon")
-    inputs.files(
-        rootProject.fileTree("daemon") {
-            include("**/*.go")
-            include("go.mod")
-        },
-    )
-    outputs.file(nativeDaemonOutput)
+    inputs.files(daemonSources)
+    outputs.file(nativeDaemonArm64Output)
     environment("GOOS", "android")
     environment("GOARCH", "arm64")
     environment("CGO_ENABLED", "0")
@@ -113,12 +116,46 @@ val buildNativeDaemon by tasks.registering(Exec::class) {
         "-buildmode=pie",
         "-ldflags=-s -w -buildid=",
         "-o",
-        nativeDaemonOutput.get().asFile.absolutePath,
+        nativeDaemonArm64Output.get().asFile.absolutePath,
         "./cmd/appopsnextd",
     )
     doFirst {
-        nativeDaemonOutput.get().asFile.parentFile.mkdirs()
+        nativeDaemonArm64Output.get().asFile.parentFile.mkdirs()
     }
+}
+
+// Go rejects CGO_ENABLED=0 for android/arm. A static linux/arm binary has no
+// PT_INTERP so the kernel loads it directly without the Bionic PIE check, and
+// avoids requiring an NDK toolchain in CI and local builds.
+val buildNativeDaemonArmv7 by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Builds the ARMv7 (32-bit) native AppOps daemon."
+    workingDir = rootProject.file("daemon")
+    inputs.files(daemonSources)
+    outputs.file(nativeDaemonArmv7Output)
+    environment("GOOS", "linux")
+    environment("GOARCH", "arm")
+    environment("GOARM", "7")
+    environment("CGO_ENABLED", "0")
+    commandLine(
+        goExecutable.get(),
+        "build",
+        "-trimpath",
+        "-buildvcs=false",
+        "-ldflags=-s -w -buildid=",
+        "-o",
+        nativeDaemonArmv7Output.get().asFile.absolutePath,
+        "./cmd/appopsnextd",
+    )
+    doFirst {
+        nativeDaemonArmv7Output.get().asFile.parentFile.mkdirs()
+    }
+}
+
+val buildNativeDaemon by tasks.registering {
+    group = "build"
+    description = "Builds the native AppOps daemon for all supported ABIs."
+    dependsOn(buildNativeDaemonArm64, buildNativeDaemonArmv7)
 }
 
 tasks.matching {

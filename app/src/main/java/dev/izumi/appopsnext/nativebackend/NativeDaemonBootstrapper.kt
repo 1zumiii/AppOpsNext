@@ -1,6 +1,7 @@
 package dev.izumi.appopsnext.nativebackend
 
 import android.content.Context
+import android.os.Build
 import dev.izumi.appopsnext.BuildConfig
 import dev.izumi.appopsnext.privilege.PrivilegeAccess
 import dev.izumi.appopsnext.privilege.PrivilegedProcess
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withContext
 internal class NativeDaemonBootstrapper(
     context: Context,
     private val secureRandom: SecureRandom = SecureRandom(),
+    private val supportedAbis: Array<String> = Build.SUPPORTED_ABIS,
 ) {
     private val applicationContext = context.applicationContext
 
@@ -75,6 +77,11 @@ internal class NativeDaemonBootstrapper(
     private fun installDaemon(
         instanceId: String,
     ) {
+        val daemonAssetPath = resolveDaemonAssetPath(supportedAbis)
+            ?: throw IOException(
+                "No native daemon binary for device ABIs: " +
+                    supportedAbis.joinToString().ifBlank { "unknown" },
+            )
         val installDirectory =
             "$installRoot/${BuildConfig.VERSION_CODE}"
         val executablePath = "$installDirectory/$DAEMON_FILE_NAME"
@@ -113,7 +120,7 @@ internal class NativeDaemonBootstrapper(
 
         try {
             applicationContext.assets
-                .open(DAEMON_ASSET_PATH)
+                .open(daemonAssetPath)
                 .use { daemonAsset ->
                     process.stdin.use { remoteStdin ->
                         daemonAsset.copyTo(remoteStdin)
@@ -175,7 +182,7 @@ internal class NativeDaemonBootstrapper(
         return instanceId
     }
 
-    private companion object {
+    internal companion object {
         const val INSTANCE_ID_BYTE_LENGTH = 8
         const val MAX_DAEMON_ERROR_LENGTH = 600
         const val INSTALL_TIMEOUT_SECONDS = 10L
@@ -183,7 +190,13 @@ internal class NativeDaemonBootstrapper(
         const val INSTALL_ROOT = "/data/local/tmp/appopsnext"
         const val ROOT_INSTALL_ROOT = "/data/local/tmp/appopsnext-root"
         const val DAEMON_FILE_NAME = "appopsnextd"
-        const val DAEMON_ASSET_PATH = "arm64-v8a/appopsnextd"
         const val SHELL_BINARY = "/system/bin/sh"
+        private val SUPPORTED_DAEMON_ABIS = setOf("arm64-v8a", "armeabi-v7a")
+
+        internal fun resolveDaemonAssetPath(supportedAbis: Array<String>): String? {
+            val abi = supportedAbis.firstOrNull { it in SUPPORTED_DAEMON_ABIS }
+                ?: return null
+            return "$abi/$DAEMON_FILE_NAME"
+        }
     }
 }
