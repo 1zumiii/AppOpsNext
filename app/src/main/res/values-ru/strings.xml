@@ -177,7 +177,7 @@
     <string name="app_op_change_differs">Возможно, изменено извне</string>
     <string name="app_op_change_differs_unknown">Текущий режим не распознан</string>
     <string name="app_op_change_current_label">Текущая настройка</string>
-    <string name="app_op_change_current_unknown">Не распознан</string>
+    <string name="app_op_change_current_unknown">Не распознана</string>
     <string name="notifications_title">Уведомления</string>
     <string name="notifications_empty">Нет уведомлений</string>
     <string name="notifications_empty_detail">Здесь появляются настройки разрешений, изменённые вне AppOpsNext, события защиты, результаты правил для новых приложений и новые версии.</string>
@@ -533,9 +533,9 @@
     <string name="new_app_policy_notification_pending_title">Ожидают правила: %1$s</string>
     <string name="history_not_loaded">История ещё не загружена</string>
     <string name="history_snapshot_updated">Обновлено: %1$s</string>
-    <string name="history_heatmap_day_accesses">Доступов: %1$s</string>
-    <string name="history_heatmap_day_details">Показать доступы за этот день</string>
-    <string name="history_heatmap_day_empty">В этот день доступов не было.</string>
+    <string name="history_heatmap_day_accesses">Обращений: %1$s</string>
+    <string name="history_heatmap_day_details">Показать обращения за этот день</string>
+    <string name="history_heatmap_day_empty">В этот день обращений не было.</string>
     <string name="history_heatmap_day_description">%1$s, %2$s</string>
     <string name="monitor_title">Мониторинг доступа</string>
     <string name="monitor_summary">Фиксирует системные события доступа к разрешениям и отправляет уведомления по вашим настройкам.</string>
@@ -925,17 +925,17 @@
     <string name="backup_export_failed">Не удалось создать резервную копию</string>
     <string name="backup_imported">Резервная копия восстановлена</string>
     <string name="backup_import_failed">Не удалось восстановить из копии</string>
-    <string name="favorite_section_title">Часто используемые</string>
+    <string name="favorite_section_title">Избранное</string>
     <string name="favorite_section_rest">Все</string>
-    <string name="app_detail_section_attention">Требует внимания</string>
-    <string name="favorite_add">Добавить в часто используемые</string>
-    <string name="favorite_remove">Убрать из часто используемых</string>
-    <string name="favorite_hint_title">Часто используемые разрешения</string>
-    <string name="favorite_intro_how">Нажмите и удерживайте любое разрешение и выберите «Добавить в часто используемые».</string>
-    <string name="favorite_intro_where">Часто используемые разрешения отображаются первыми в разделе «По разрешениям» и в сведениях о приложении. Тот же эффект даёт значок звёздочки на экране разрешения.</string>
+    <string name="app_detail_section_attention">Требуют внимания</string>
+    <string name="favorite_add">Добавить в избранное</string>
+    <string name="favorite_remove">Убрать из избранного</string>
+    <string name="favorite_hint_title">Избранные разрешения</string>
+    <string name="favorite_intro_how">Нажмите и удерживайте любое разрешение и выберите «Добавить в избранное».</string>
+    <string name="favorite_intro_where">Избранные разрешения отображаются первыми в разделе «По разрешениям» и в сведениях о приложении. То же самое можно сделать в разделе «По разрешениям», нажав на звёздочку в верхней панели открытого разрешения.</string>
     <string name="favorite_intro_step_press">Удерживайте</string>
     <string name="favorite_intro_step_top">Закреплено сверху</string>
-    <string name="permission_info_favorites">Нажмите и удерживайте разрешение или коснитесь звёздочки на экране разрешения, чтобы добавить его в «Часто используемые» — такие разрешения всегда отображаются первыми в списке и в сведениях о приложении.</string>
+    <string name="permission_info_favorites">Нажмите и удерживайте разрешение или коснитесь звёздочки на экране разрешения, чтобы добавить его в «Избранное» — такие разрешения всегда отображаются первыми в списке и в сведениях о приложении.</string>
     <string name="permission_info_open">Нажмите на приложение, чтобы открыть его сведения с именем пакета, UID и историей изменений.</string>
     <string name="permission_row_changed_by">AppOpsNext · %1$s</string>
 </resources>
