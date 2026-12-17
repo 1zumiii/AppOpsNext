@@ -29,6 +29,21 @@ internal object AppDetailPermissionFilter {
             (showRelated && requestedPermissions != RequestedPermissions.Unavailable && !relatedOperationsReady)
     }
 
+    /**
+     * The related set that filters the rows on screen. All permissions never filters, even when
+     * the related set is known or a cached display from an older build still carries one.
+     */
+    fun visibleRelatedOperations(
+        showRelated: Boolean?,
+        cachedRelatedOperations: Set<String>?,
+        showingCachedRows: Boolean,
+        liveRelatedOperations: Set<String>?,
+    ): Set<String>? = when {
+        showRelated != true -> null
+        showingCachedRows -> cachedRelatedOperations
+        else -> liveRelatedOperations
+    }
+
     /** Null leaves the full list visible. An empty declaration set is a successful read. */
     fun relatedOperations(
         declarations: Set<String>?,

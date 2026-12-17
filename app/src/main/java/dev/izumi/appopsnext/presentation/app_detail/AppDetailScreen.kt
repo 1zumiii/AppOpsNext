@@ -447,13 +447,16 @@ private fun DetailContent(
     } else {
         emptyList()
     }
+    // Declarations now load in both modes for the declared-op rows, so the
+    // related set must follow the filter, or All would show the related rows.
     val relatedOperations = remember(
-        app, requestedPermissions, platformEvidence, entries, changes, packageChanges, guardRules, temporaryAllows,
+        app, showRelated, requestedPermissions, platformEvidence, entries, changes, packageChanges, guardRules,
+        temporaryAllows,
     ) {
         val declarations = (requestedPermissions as? RequestedPermissions.Available)?.names
         val rules = guardRules
         val allowances = temporaryAllows
-        if (declarations == null || platformEvidence == null || changes == null || rules == null || allowances == null) {
+        if (showRelated != true || declarations == null || platformEvidence == null || changes == null || rules == null || allowances == null) {
             null
         } else {
             val managed = buildList {
@@ -505,7 +508,12 @@ private fun DetailContent(
     val cachedRows = cachedDetail.takeIf { awaitingRows }
     val showingCachedRows = cachedRows != null
     val visibleEntries = cachedRows?.entries ?: entries
-    val visibleRelatedOperations = if (showingCachedRows) cachedRows?.relatedOperations else relatedOperations
+    val visibleRelatedOperations = AppDetailPermissionFilter.visibleRelatedOperations(
+        showRelated = showRelated,
+        cachedRelatedOperations = cachedRows?.relatedOperations,
+        showingCachedRows = showingCachedRows,
+        liveRelatedOperations = relatedOperations,
+    )
     val completeDisplayItems = remember(cachedRows, declaredOperations, context, alternateContext, allDisplayItems) {
         if (cachedRows != null) AppOpDisplayCatalog.build(
             entries = cachedRows.entries,

@@ -193,4 +193,16 @@ class AppDetailPermissionFilterTest {
         assertTrue(matches("test.sibling", app.uid, AppOpScope.UID))
         assertFalse(matches("test.target", 10_025, AppOpScope.UID))
     }
+
+    @Test
+    fun `all permissions never filters rows even when a related set is known or cached`() {
+        val related = setOf("CAMERA", "RUN_IN_BACKGROUND")
+        for (showRelated in listOf(false, null)) {
+            assertNull(AppDetailPermissionFilter.visibleRelatedOperations(showRelated, null, false, related))
+            assertNull(AppDetailPermissionFilter.visibleRelatedOperations(showRelated, related, true, related))
+        }
+        assertEquals(related, AppDetailPermissionFilter.visibleRelatedOperations(true, null, false, related))
+        val cached = setOf("CAMERA")
+        assertEquals(cached, AppDetailPermissionFilter.visibleRelatedOperations(true, cached, true, related))
+    }
 }
