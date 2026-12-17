@@ -25,8 +25,8 @@ android {
         applicationId = "dev.izumi.appopsnext"
         minSdk = 33
         targetSdk = 35
-        versionCode = 53
-        versionName = "1.7.2"
+        versionCode = 54
+        versionName = "1.7.3"
         buildConfigField(
             "String",
             "SHIZUKU_API_VERSION",
