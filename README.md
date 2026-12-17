@@ -91,8 +91,11 @@ to be available, and its process starts again when Shizuku restarts or the devic
 reboots in root mode. The first reconciliation establishes an existing-app
 baseline; it does not retroactively apply the template to every installed app.
 
-For updates, install the new release APK over the existing app to retain its
-settings. If Shizuku stops after a reboot or authorization is revoked, restore
+To update, open the new version from the in-app notifications or from About,
+then download and install it there. The app checks the APK against the
+SHA-256 published on GitHub and against its own signing certificate before
+the system installer opens. Installing the release APK over the existing app
+by hand works too. Both keep the settings. If Shizuku stops after a reboot or authorization is revoked, restore
 the connection before making new privileged reads or changes. Saved history
 remains viewable without that connection.
 
@@ -212,13 +215,14 @@ guard turned off.
 | Permission | Why it is needed |
 | --- | --- |
 | `QUERY_ALL_PACKAGES` | An AppOps manager has to discover packages that are not known at build time. |
-| `INTERNET` | Only to check quietly whether a newer release exists. |
+| `INTERNET` | Only to check quietly whether a newer release exists, and to download it when you choose to install it. |
+| `REQUEST_INSTALL_PACKAGES` | Hands a downloaded update to the system installer, which asks you to confirm. |
 | `POST_NOTIFICATIONS` | Automatic template results, access reports from the experimental monitor, Setting guard alerts, and active temporary allowances. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps access monitoring, realtime Setting guard, and checks for ending temporary allowances running in the background. |
 
-Records stay on the device. Only the update check uses the network: it reads
-public release information from GitHub and lists an available version in the
-in-app notifications. **The app does not upload any user data.**
+Records stay on the device. Only updates use the network: the app reads public
+release information from GitHub, lists an available version in the in-app
+notifications, and downloads the APK from GitHub when you choose to install it. **The app does not upload any user data.**
 
 The diagnostic report is never sent anywhere on its own. It is assembled on the
 device and copied to the clipboard only when you ask for it, and sharing it is
@@ -325,7 +329,7 @@ Android packages live under `app/src/main/java/dev/izumi/appopsnext/`.
 | `history/` | System-history parsing, refresh scheduling, local snapshots, and the saved individual-record archive. |
 | `diagnostics/` | Environment and connection reports. |
 | `monitor/` | Experimental access monitor: watch registration over a forwarded binder call, per-point reporting settings, event filtering, notifications, and the event log. |
-| `update/` | Release check against the GitHub API and version comparison. |
+| `update/` | Release check against the GitHub API, version comparison, and download and verification of the update APK. |
 | [`daemon/`](daemon/) at the repository root | Go daemon with an allowlisted command protocol. |
 
 Further reading: [Architecture](docs/ARCHITECTURE.md) ·

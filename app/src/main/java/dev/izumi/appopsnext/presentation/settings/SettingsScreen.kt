@@ -116,6 +116,7 @@ fun SettingsScreen(
         }
     }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var openUpdate by remember { mutableStateOf<UpdateState.Available?>(null) }
     val context = LocalContext.current
     val githubUrl = stringResource(R.string.settings_github_url)
     val githubRepository = remember(githubUrl) {
@@ -346,6 +347,10 @@ fun SettingsScreen(
         }
     }
 
+    openUpdate?.let { update ->
+        UpdateSheet(update = update, onDismiss = { openUpdate = null })
+    }
+
     if (showAbout) {
         AppBottomSheet(
             onDismissRequest = { showAbout = false },
@@ -355,12 +360,10 @@ fun SettingsScreen(
                     AppVersionRow(
                         updateState = uiState.updateState,
                         showDot = uiState.updateNotice != null,
-                        onOpenRelease = { url ->
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)),
-                                )
-                            }
+                        onOpenUpdate = {
+                            // One sheet at a time: the update replaces About.
+                            showAbout = false
+                            openUpdate = it
                         },
                         onCheckForUpdate = onCheckForUpdate,
                     )

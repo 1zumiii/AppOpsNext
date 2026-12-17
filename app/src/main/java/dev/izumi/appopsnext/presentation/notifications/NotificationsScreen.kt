@@ -7,8 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Box
 import dev.izumi.appopsnext.presentation.components.PageListBottomPadding
-import android.content.Intent
-import android.net.Uri
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +61,7 @@ import dev.izumi.appopsnext.presentation.experimental.ExperimentalGroupRow
 import dev.izumi.appopsnext.presentation.experimental.ExperimentalSectionTitle
 import dev.izumi.appopsnext.presentation.experimental.GuardEventRow
 import dev.izumi.appopsnext.update.UpdateState
+import dev.izumi.appopsnext.presentation.settings.UpdateSheet
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -312,16 +311,16 @@ private fun ChangedSettingCard(
     }
 }
 
-/** Opens the release page in the browser. Nothing is downloaded by the app itself. */
+/** Opens [UpdateSheet], which shows the release notes and installs the update. */
 @Composable
 private fun UpdateRow(update: UpdateState.Available, onIgnore: () -> Unit) {
     val context = LocalContext.current
+    var showSheet by remember { mutableStateOf(false) }
+    if (showSheet) {
+        UpdateSheet(update = update, onDismiss = { showSheet = false })
+    }
     ExperimentalGroupRow(
-        modifier = Modifier.clickable {
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-            }
-        },
+        modifier = Modifier.clickable { showSheet = true },
         leadingContent = {
             AppIcon(
                 packageName = context.packageName,

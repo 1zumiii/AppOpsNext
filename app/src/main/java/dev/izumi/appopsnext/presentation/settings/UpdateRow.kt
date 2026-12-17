@@ -33,19 +33,19 @@ import dev.izumi.appopsnext.update.UpdateState
  *
  * A new version is also listed in the in-app notifications and marked with a
  * dot on the About entry. It never interrupts with a dialog or a system
- * notification.
+ * notification. A tap on it opens [UpdateSheet].
  */
 @Composable
 fun AppVersionRow(
     updateState: UpdateState,
     /** Whether the version is marked with a dot: an update the user has not ignored. */
     showDot: Boolean,
-    onOpenRelease: (String) -> Unit,
+    onOpenUpdate: (UpdateState.Available) -> Unit,
     onCheckForUpdate: () -> Unit,
 ) {
     val clickAction: (() -> Unit)? = when (updateState) {
         is UpdateState.Available -> {
-            { onOpenRelease(updateState.releaseUrl) }
+            { onOpenUpdate(updateState) }
         }
 
         UpdateState.UpToDate, UpdateState.Failed -> onCheckForUpdate

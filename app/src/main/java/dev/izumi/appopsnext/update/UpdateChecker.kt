@@ -12,10 +12,10 @@ import org.json.JSONObject
 /**
  * Asks GitHub for the latest release and reports whether it is newer.
  *
- * This is the only network request the app makes. It sends no identifying
- * information beyond what any HTTPS request carries, reads public GitHub pages
- * only, and never downloads or installs anything: an available update is
- * reported so the user can open the release page themselves.
+ * Checking for updates and downloading one are the only network requests the
+ * app makes. They send no identifying information beyond what any HTTPS
+ * request carries and read public GitHub pages only. The check itself never
+ * downloads the APK: [UpdateInstaller] does that when the user asks for it.
  *
  * The API allows 60 requests an hour for each address, which a carrier or VPN
  * address shared by many people uses up quickly. When it is used up, the
@@ -23,7 +23,8 @@ import org.json.JSONObject
  *
  * A beta build is offered the next beta as well as the next release, so it
  * reads the recent releases instead of the latest one, which skips prereleases.
- * The redirect fallback names releases only.
+ * The redirect fallback names releases only. It finds the APK by its name
+ * and the SHA-256 in the `.sha256` file published beside it.
  */
 class UpdateChecker(
     private val currentVersion: String = BuildConfig.VERSION_NAME,
@@ -45,41 +46,81 @@ class UpdateChecker(
         if (json.optBoolean("draft") || json.optBoolean("prerelease")) {
             return UpdateState.UpToDate
         }
-        val tag = json.optString("tag_name").takeIf(String::isNotBlank)
-            ?: return UpdateState.Failed
-        return fromTag(tag, json.optString("html_url").takeIf(String::isNotBlank))
+        val release = parseRelease(json) ?: return UpdateState.Failed
+        return fromRelease(release)
     }
 
     private fun fromRecent(json: JSONArray): UpdateState {
         val releases = (0 until json.length()).mapNotNull { index ->
-            val release = json.optJSONObject(index) ?: return@mapNotNull null
-            val tag = release.optString("tag_name").takeIf(String::isNotBlank) ?: return@mapNotNull null
-            PublishedRelease(
-                tag = tag,
-                url = release.optString("html_url").takeIf(String::isNotBlank),
-                draft = release.optBoolean("draft"),
-            )
+            json.optJSONObject(index)?.let(::parseRelease)
         }
         val newest = newestRelease(releases) ?: return UpdateState.UpToDate
-        return fromTag(newest.tag, newest.url)
+        return fromRelease(newest)
     }
 
     /** The page skips drafts and prereleases itself, as the API endpoint does. */
     private fun fromLatestPage(): UpdateState {
         val location = latestPageRedirect() ?: return UpdateState.Failed
         val tag = tagOfReleaseUrl(location) ?: return UpdateState.Failed
-        return fromTag(tag, location)
+        if (!AppVersion.isNewer(tag, currentVersion)) return UpdateState.UpToDate
+        return fromRelease(
+            PublishedRelease(tag = tag, url = location, draft = false, apk = apkByName(tag)),
+        )
     }
 
-    private fun fromTag(tag: String, releaseUrl: String?): UpdateState =
-        if (AppVersion.isNewer(tag, currentVersion)) {
+    private fun fromRelease(release: PublishedRelease): UpdateState =
+        if (AppVersion.isNewer(release.tag, currentVersion)) {
             UpdateState.Available(
-                versionName = tag.removePrefix("v"),
-                releaseUrl = releaseUrl ?: RELEASES_PAGE,
+                versionName = release.tag.removePrefix("v"),
+                releaseUrl = release.url ?: RELEASES_PAGE,
+                notes = release.notes,
+                apk = release.apk,
             )
         } else {
             UpdateState.UpToDate
         }
+
+    /** The APK named after the tag, when its `.sha256` file can be read. */
+    private fun apkByName(tag: String): UpdateApk? {
+        val apk = apkOfTag(tag) ?: return null
+        val sha256 = fetchText(apk.url + ".sha256")?.let(::sha256OfChecksumFile) ?: return null
+        return apk.copy(sha256 = sha256, size = contentLength(apk.url))
+    }
+
+    private fun fetchText(url: String): String? {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        return try {
+            connection.connectTimeout = TIMEOUT_MILLIS
+            connection.readTimeout = TIMEOUT_MILLIS
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            connection.inputStream.use { it.readBoundedResponse(MAX_CHECKSUM_BYTES) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** The size the download reports, or 0. Only shown to the user: the SHA-256 decides. */
+    private fun contentLength(url: String): Long {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "HEAD"
+            connection.connectTimeout = TIMEOUT_MILLIS
+            connection.readTimeout = TIMEOUT_MILLIS
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                connection.contentLengthLong.coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        } catch (_: Exception) {
+            0L
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     /** The status code, and the body when the request succeeded. */
     private fun fetch(endpoint: String): Pair<Int?, String?> {
@@ -133,6 +174,71 @@ class UpdateChecker(
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val RELEASE_TAG_PATH = "/1zumiii/AppOpsNext/releases/tag/"
+        private const val RELEASE_DOWNLOAD_PATH = "/1zumiii/AppOpsNext/releases/download/"
+        private const val MAX_CHECKSUM_BYTES = 4 * 1024
+
+        /** A release as the API describes it, or null when it names no tag. */
+        internal fun parseRelease(json: JSONObject): PublishedRelease? {
+            val tag = json.optString("tag_name").takeIf(String::isNotBlank) ?: return null
+            return PublishedRelease(
+                tag = tag,
+                url = json.optString("html_url").takeIf(String::isNotBlank),
+                draft = json.optBoolean("draft"),
+                notes = json.optString("body"),
+                apk = json.optJSONArray("assets")?.let(::apkOfAssets),
+            )
+        }
+
+        /**
+         * The one APK among the assets, with its SHA-256 digest. A release
+         * without exactly one, or whose APK has no digest or lives anywhere
+         * but this repository's download path, offers no APK.
+         */
+        internal fun apkOfAssets(assets: JSONArray): UpdateApk? {
+            val apks = (0 until assets.length())
+                .mapNotNull(assets::optJSONObject)
+                .filter { it.optString("name").endsWith(".apk") }
+            val asset = apks.singleOrNull() ?: return null
+            val sha256 = asset.optString("digest")
+                .takeIf { it.startsWith("sha256:") }
+                ?.removePrefix("sha256:")
+                ?.lowercase()
+                ?.takeIf(::isSha256)
+                ?: return null
+            val url = asset.optString("browser_download_url").takeIf(::isReleaseDownload) ?: return null
+            return UpdateApk(
+                name = asset.optString("name"),
+                url = url,
+                sha256 = sha256,
+                size = asset.optLong("size").coerceAtLeast(0L),
+            )
+        }
+
+        /** The APK the release workflow names after the tag, still without its SHA-256. */
+        internal fun apkOfTag(tag: String): UpdateApk? {
+            if (tag.isBlank() || '/' in tag) return null
+            val name = "AppOpsNext-$tag.apk"
+            return UpdateApk(
+                name = name,
+                url = "https://github.com$RELEASE_DOWNLOAD_PATH$tag/$name",
+                sha256 = "",
+                size = 0L,
+            )
+        }
+
+        /** The hash of a `.sha256` file, which reads "hash  name". */
+        internal fun sha256OfChecksumFile(text: String): String? =
+            text.trim().split(Regex("\\s+")).firstOrNull()?.lowercase()?.takeIf(::isSha256)
+
+        internal fun isReleaseDownload(url: String): Boolean {
+            val parsed = runCatching { URL(url) }.getOrNull() ?: return false
+            return parsed.protocol == "https" &&
+                parsed.host == "github.com" &&
+                parsed.path.startsWith(RELEASE_DOWNLOAD_PATH)
+        }
+
+        private fun isSha256(value: String): Boolean =
+            value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
 
         /** The highest published version, beta or not. Drafts are skipped. */
         internal fun newestRelease(releases: List<PublishedRelease>): PublishedRelease? =
@@ -158,4 +264,6 @@ internal data class PublishedRelease(
     val tag: String,
     val url: String?,
     val draft: Boolean,
+    val notes: String = "",
+    val apk: UpdateApk? = null,
 )

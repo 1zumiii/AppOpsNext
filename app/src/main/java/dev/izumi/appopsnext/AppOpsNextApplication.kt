@@ -50,6 +50,7 @@ import dev.izumi.appopsnext.newapps.NewAppPolicyStateRepository
 import dev.izumi.appopsnext.presentation.app_detail.AppDetailDisplayCache
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import dev.izumi.appopsnext.update.UpdateInstaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -158,6 +159,9 @@ class AppOpsNextApplication : Application() {
         AppOpChangeLog(this, currentUserId = UserUids.userIdOf(Process.myUid()))
     }
 
+    val updateInstaller: UpdateInstaller by lazy {
+        UpdateInstaller(this, applicationScope)
+    }
     val appOpChangeDriftMonitor: AppOpChangeDriftMonitor by lazy {
         AppOpChangeDriftMonitor(
             records = appOpChangeLog.records,

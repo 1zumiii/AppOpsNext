@@ -1,6 +1,8 @@
 package dev.izumi.appopsnext.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -37,5 +39,34 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.tagOfReleaseUrl("http://github.com/1zumiii/AppOpsNext/releases/tag/v9.9.9"))
         assertNull(UpdateChecker.tagOfReleaseUrl("https://example.com/1zumiii/AppOpsNext/releases/tag/v9.9.9"))
         assertNull(UpdateChecker.tagOfReleaseUrl("not a url"))
+    }
+
+    @Test fun `the fallback APK is named after the tag`() {
+        val apk = UpdateChecker.apkOfTag("v1.7.3")
+        assertEquals("AppOpsNext-v1.7.3.apk", apk?.name)
+        assertEquals(
+            "https://github.com/1zumiii/AppOpsNext/releases/download/v1.7.3/AppOpsNext-v1.7.3.apk",
+            apk?.url,
+        )
+        assertNull(UpdateChecker.apkOfTag("v1/../x"))
+    }
+
+    @Test fun `a checksum file yields its hash`() {
+        val hash = "05fc359d073544e10dd1e1fbc67b31fb33d43f6b0db55fa8b040d198b34d3e75"
+        assertEquals(hash, UpdateChecker.sha256OfChecksumFile("$hash  AppOpsNext-v1.7.3.apk\n"))
+        assertEquals(hash, UpdateChecker.sha256OfChecksumFile(hash.uppercase()))
+        assertNull(UpdateChecker.sha256OfChecksumFile("not a hash"))
+        assertNull(UpdateChecker.sha256OfChecksumFile(""))
+    }
+
+    @Test fun `only this repository's release downloads are accepted`() {
+        assertTrue(
+            UpdateChecker.isReleaseDownload(
+                "https://github.com/1zumiii/AppOpsNext/releases/download/v1.7.3/AppOpsNext-v1.7.3.apk",
+            ),
+        )
+        assertFalse(UpdateChecker.isReleaseDownload("http://github.com/1zumiii/AppOpsNext/releases/download/v1/a.apk"))
+        assertFalse(UpdateChecker.isReleaseDownload("https://github.com/someone/Other/releases/download/v1/a.apk"))
+        assertFalse(UpdateChecker.isReleaseDownload("https://example.com/1zumiii/AppOpsNext/releases/download/v1/a.apk"))
     }
 }
