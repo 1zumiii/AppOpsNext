@@ -52,7 +52,7 @@
     <string name="status_runtime_mode_user_service_connecting">UserService 回退 · 正在连接</string>
     <string name="status_runtime_mode_user_service_detail">原生守护进程未能启动，AppOpsNext 已自动改用备用服务。</string>
     <string name="status_runtime_mode_fallback_failed">无可用后端</string>
-    <string name="status_runtime_mode_fallback_failed_detail">原生守护进程和 UserService 都未启动。可在「测试与日志」的诊断报告中查看错误。</string>
+    <string name="status_runtime_mode_fallback_failed_detail">原生守护进程和 UserService 都未启动。可在「数据与支持」的诊断报告中查看错误。</string>
     <string name="status_shizuku_read_failed_detail">无法读取 Shizuku 状态，请重新检查。</string>
     <string name="status_shizuku_permission_failed_detail">无法请求 Shizuku 授权，请确认 Shizuku 正在运行。</string>
     <string name="status_user_service_empty_binder_detail">备用服务返回了无效的 Binder。</string>

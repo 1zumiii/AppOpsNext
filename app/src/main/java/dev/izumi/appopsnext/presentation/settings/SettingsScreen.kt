@@ -671,6 +671,9 @@ private fun appLanguageLabel(language: AppLanguage): String =
             AppLanguage.SIMPLIFIED_CHINESE ->
                 R.string.settings_language_chinese
 
+            AppLanguage.TRADITIONAL_CHINESE ->
+                R.string.settings_language_traditional_chinese
+
             AppLanguage.ENGLISH -> R.string.settings_language_english
             AppLanguage.RUSSIAN -> R.string.settings_language_russian
         },

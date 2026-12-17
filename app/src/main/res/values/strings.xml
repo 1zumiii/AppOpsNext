@@ -54,7 +54,7 @@
     <string name="status_runtime_mode_user_service_connecting">UserService fallback · Connecting</string>
     <string name="status_runtime_mode_user_service_detail">The native daemon could not start, so AppOpsNext automatically switched to the fallback service.</string>
     <string name="status_runtime_mode_fallback_failed">No backend available</string>
-    <string name="status_runtime_mode_fallback_failed_detail">Both the native daemon and the UserService fallback failed. The diagnostic report under Testing and logs shows both failures.</string>
+    <string name="status_runtime_mode_fallback_failed_detail">Both the native daemon and the UserService fallback failed. The diagnostic report under Data and support shows both failures.</string>
     <string name="status_shizuku_read_failed_detail">Could not read the Shizuku state. Check again.</string>
     <string name="status_shizuku_permission_failed_detail">Could not request Shizuku authorization. Make sure Shizuku is running.</string>
     <string name="status_user_service_empty_binder_detail">The fallback service returned an invalid Binder.</string>
@@ -218,7 +218,8 @@
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_language_chinese" translatable="false">中文</string>
+    <string name="settings_language_chinese" translatable="false">简体中文</string>
+    <string name="settings_language_traditional_chinese" translatable="false">繁體中文</string>
     <string name="settings_language_english" translatable="false">English</string>
     <string name="settings_language_russian" translatable="false">Русский</string>
     <string name="settings_connection_summary_title">Connection</string>
