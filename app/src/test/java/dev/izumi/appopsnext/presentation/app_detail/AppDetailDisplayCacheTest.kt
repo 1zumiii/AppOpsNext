@@ -37,7 +37,9 @@ class AppDetailDisplayCacheTest {
                     job.cancelAndJoin()
                 }
             }
-            withTimeout(5_000) {
+            // Two stores write and read a real file on Dispatchers.IO. A busy CI runner
+            // has gone past 5 seconds here, so the limit only guards against a hang.
+            withTimeout(30_000) {
                 withCache { cache ->
                     val key = requireNotNull(cache.keyOf(app, related = true))
                     cache.save(app, related = true, listOf(camera), setOf("CAMERA"))
