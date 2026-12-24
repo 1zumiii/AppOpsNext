@@ -22,7 +22,8 @@ Android code lives under `app/src/main/java/dev/izumi/appopsnext/`.
 - `monitor`: the experimental access monitor — watch registration over a
   forwarded binder call, per-point reporting settings, event filtering, and
   notifications.
-- `update`: release check against the GitHub API and version comparison.
+- `update`: release check against the GitHub API, version comparison, and download,
+  verification and installation of the update APK.
 - `diagnostics`: environment collection, connection reports, and the local log.
 - `settings`: Preferences DataStore and typed user settings.
 - `model`, `ui`: app-wide data models and the Compose theme.

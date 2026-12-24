@@ -160,7 +160,7 @@ class AppOpsNextApplication : Application() {
     }
 
     val updateInstaller: UpdateInstaller by lazy {
-        UpdateInstaller(this, applicationScope)
+        UpdateInstaller(this, applicationScope, diagnosticLogRepository)
     }
     val appOpChangeDriftMonitor: AppOpChangeDriftMonitor by lazy {
         AppOpChangeDriftMonitor(

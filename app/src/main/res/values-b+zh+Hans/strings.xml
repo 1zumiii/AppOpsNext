@@ -650,6 +650,7 @@
     <string name="update_sheet_retry">重试</string>
     <string name="update_sheet_downloading">正在下载…</string>
     <string name="update_sheet_downloading_percent">正在下载… %1$d%%</string>
+    <string name="update_sheet_installing">正在安装… 完成后应用会重新打开。</string>
     <string name="update_problem_download">下载未完成。请检查网络连接后重试。</string>
     <string name="update_problem_checksum">下载的文件与发布的版本不一致。请重试，或在发布页下载。</string>
     <string name="update_problem_package">下载的文件不是 AppOpsNext 的安装包。</string>

@@ -661,6 +661,7 @@
     <string name="update_sheet_retry">Retry</string>
     <string name="update_sheet_downloading">Downloading…</string>
     <string name="update_sheet_downloading_percent">Downloading… %1$d%%</string>
+    <string name="update_sheet_installing">Installing… The app reopens when it is done.</string>
     <string name="update_problem_download">The download did not finish. Check the connection and try again.</string>
     <string name="update_problem_checksum">The downloaded file does not match the release. Try again, or download it from the release page.</string>
     <string name="update_problem_package">The downloaded file is not an AppOpsNext APK.</string>

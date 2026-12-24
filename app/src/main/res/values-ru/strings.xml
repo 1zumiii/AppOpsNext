@@ -664,6 +664,7 @@
     <string name="update_sheet_retry">Повторить</string>
     <string name="update_sheet_downloading">Загрузка…</string>
     <string name="update_sheet_downloading_percent">Загрузка… %1$d%%</string>
+    <string name="update_sheet_installing">Установка… После завершения приложение откроется снова.</string>
     <string name="update_problem_download">Загрузка не завершена. Проверьте подключение и повторите попытку.</string>
     <string name="update_problem_checksum">Загруженный файл не совпадает с релизом. Повторите попытку или скачайте его со страницы релиза.</string>
     <string name="update_problem_package">Загруженный файл не является APK AppOpsNext.</string>

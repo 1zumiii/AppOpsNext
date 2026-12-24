@@ -21,6 +21,7 @@ the mode.
 | Binder calls (reads, monitor, guard) | `ShizukuBinderWrapper` | `RootBridgeService` forwards each transaction from libsu's root process |
 | Fallback AppOps service | Shizuku UserService | libsu `RootService` |
 | Install watcher | Shizuku daemon UserService | libsu `RootService` in daemon mode |
+| In-app update | Shizuku remote process | `su -c exec …` |
 | Start after reboot | Shizuku wakes the app | `RootBootReceiver`, enabled only in root mode |
 
 Sui serves the Shizuku API. `ShizukuProvider` initializes it automatically, so
@@ -105,6 +106,22 @@ dump or a fixed line cutoff. It is exposed as appended AIDL method 11; existing
 transaction numbers stay unchanged. An unsupported option, malformed response,
 timeout or missing match cannot pass the monitor's registry check. The parser
 also supplies the experimental mode-listener snapshot and diagnostic report.
+
+## In-app update
+
+`PrivilegedApkInstaller` installs a verified update outside the two backends,
+since it needs a stream of about 30 MB and a process that outlives the app. It
+starts one shell with a fixed script that pipes the APK into
+`pm install -r --user <user> -S <size>` and then opens the app again with
+`am start`. Only the user id, the file size and this app's own activity name
+are filled in. Replacing the app ends its process, and Shizuku then ends the
+shells it started for it, so the script ignores `TERM`, `HUP` and `PIPE`.
+
+Android marks an install by the shell or root as an adb install. Android 16 QPR2
+exempts these from developer verification in the framework. Android 17 sends
+them to the system's verifier with `FLAG_VERIFICATION_IS_ADB`, and the verifier
+decides. A refusal, a timeout or a missing connection opens the system installer
+instead, and the reason goes to the diagnostic log.
 
 ## Binder reads
 

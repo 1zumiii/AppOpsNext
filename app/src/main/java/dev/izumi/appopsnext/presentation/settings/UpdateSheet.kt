@@ -38,10 +38,10 @@ import dev.izumi.appopsnext.update.UpdateState
 
 /**
  * Shows an available version with its release notes, and downloads and
- * installs it on request. The system installer still asks the user to
- * confirm, and when this app may not install apps yet, it offers the setting
- * that allows it. The sheet stays open while the APK downloads, and the download
- * can be cancelled there.
+ * installs it on request. Shizuku or root installs it at once. Otherwise the
+ * system installer asks the user to confirm, and when this app may not install
+ * apps yet, it offers the setting that allows it. The sheet stays open while
+ * the APK downloads and installs, and the download can be cancelled there.
  */
 @Composable
 fun UpdateSheet(
@@ -63,7 +63,7 @@ fun UpdateSheet(
         if (apk == null) return
         installWhenReady = true
         if (state is UpdateDownloadState.Ready) {
-            runCatching { context.startActivity(installer.installIntent(state.file)) }
+            installer.install(state)
             installWhenReady = false
         } else {
             installer.start(update.versionName, apk)
@@ -73,17 +73,18 @@ fun UpdateSheet(
     LaunchedEffect(state, installWhenReady) {
         if (installWhenReady && state is UpdateDownloadState.Ready) {
             installWhenReady = false
-            runCatching { context.startActivity(installer.installIntent(state.file)) }
+            installer.install(state)
         }
     }
 
     val downloading = state is UpdateDownloadState.Downloading
+    val installing = state is UpdateDownloadState.Installing
     val chinese = LocalConfiguration.current.locales[0].language == "zh"
     val notes = remember(update.notes, chinese) { ReleaseNotes.forLanguage(update.notes, chinese) }
 
     AppBottomSheet(
         onDismissRequest = onDismiss,
-        dismissible = !downloading,
+        dismissible = !state.isBusy,
         title = { Text(stringResource(R.string.update_available, update.versionName)) },
         text = {
             Column(
@@ -105,6 +106,7 @@ fun UpdateSheet(
                 when {
                     apk == null -> Text(stringResource(R.string.update_sheet_no_apk))
                     state is UpdateDownloadState.Downloading -> DownloadProgress(state)
+                    installing -> InstallProgress()
                     state is UpdateDownloadState.Failed -> Text(
                         text = stringResource(problemMessage(state.problem)),
                         color = MaterialTheme.colorScheme.error,
@@ -121,7 +123,7 @@ fun UpdateSheet(
                 }
             }
         },
-        leadingButton = if (apk != null && !downloading) {
+        leadingButton = if (apk != null && !state.isBusy) {
             { TextButton(onClick = ::openRelease) { Text(stringResource(R.string.update_sheet_open_page)) } }
         } else {
             null
@@ -129,7 +131,7 @@ fun UpdateSheet(
         dismissButton = {
             if (downloading) {
                 TextButton(onClick = installer::cancel) { Text(stringResource(R.string.action_cancel)) }
-            } else {
+            } else if (!installing) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.update_sheet_later)) }
             }
         },
@@ -138,7 +140,7 @@ fun UpdateSheet(
                 apk == null -> Button(onClick = ::openRelease) {
                     Text(stringResource(R.string.update_sheet_open_page))
                 }
-                downloading -> Unit
+                state.isBusy -> Unit
                 state is UpdateDownloadState.Ready -> Button(onClick = ::downloadAndInstall) {
                     Text(stringResource(R.string.update_sheet_install))
                 }
@@ -169,10 +171,19 @@ private fun DownloadProgress(state: UpdateDownloadState.Downloading) {
     }
 }
 
+@Composable
+private fun InstallProgress() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.update_sheet_installing))
+    }
+}
+
 private fun UpdateDownloadState.version(): String? = when (this) {
     UpdateDownloadState.Idle -> null
     is UpdateDownloadState.Downloading -> version
     is UpdateDownloadState.Ready -> version
+    is UpdateDownloadState.Installing -> version
     is UpdateDownloadState.Failed -> version
 }
 

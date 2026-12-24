@@ -93,9 +93,10 @@ baseline; it does not retroactively apply the template to every installed app.
 
 To update, open the new version from the in-app notifications or from About,
 then download and install it there. The app checks the APK against the
-SHA-256 published on GitHub and against its own signing certificate before
-the system installer opens. Installing the release APK over the existing app
-by hand works too. Both keep the settings. If Shizuku stops after a reboot or authorization is revoked, restore
+SHA-256 published on GitHub and against its own signing certificate, then
+installs it through Shizuku or root and reopens. When neither is available or
+the install fails, the system installer opens instead. Installing the release
+APK over the existing app by hand works too. Both keep the settings. If Shizuku stops after a reboot or authorization is revoked, restore
 the connection before making new privileged reads or changes. Saved history
 remains viewable without that connection.
 
@@ -216,7 +217,7 @@ guard turned off.
 | --- | --- |
 | `QUERY_ALL_PACKAGES` | An AppOps manager has to discover packages that are not known at build time. |
 | `INTERNET` | Only to check quietly whether a newer release exists, and to download it when you choose to install it. |
-| `REQUEST_INSTALL_PACKAGES` | Hands a downloaded update to the system installer, which asks you to confirm. |
+| `REQUEST_INSTALL_PACKAGES` | Hands a downloaded update to the system installer, which asks you to confirm, when Shizuku or root cannot install it. |
 | `POST_NOTIFICATIONS` | Automatic template results, access reports from the experimental monitor, Setting guard alerts, and active temporary allowances. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps access monitoring, realtime Setting guard, and checks for ending temporary allowances running in the background. |
 
@@ -329,7 +330,7 @@ Android packages live under `app/src/main/java/dev/izumi/appopsnext/`.
 | `history/` | System-history parsing, refresh scheduling, local snapshots, and the saved individual-record archive. |
 | `diagnostics/` | Environment and connection reports. |
 | `monitor/` | Experimental access monitor: watch registration over a forwarded binder call, per-point reporting settings, event filtering, notifications, and the event log. |
-| `update/` | Release check against the GitHub API, version comparison, and download and verification of the update APK. |
+| `update/` | Release check against the GitHub API, version comparison, and download, verification and installation of the update APK. |
 | [`daemon/`](daemon/) at the repository root | Go daemon with an allowlisted command protocol. |
 
 Further reading: [Architecture](docs/ARCHITECTURE.md) ·

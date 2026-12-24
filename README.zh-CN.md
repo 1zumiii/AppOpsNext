@@ -64,7 +64,7 @@ AppOpsNext 借助 [Shizuku](https://shizuku.rikka.app/) 或 root 权限管理应
 
 可复用的规则在“模板”页配置，系统记录在“历史”页查看。新装应用自动套用模板默认关闭，须先配置规则再开启。“安装后立即套用”须在 Shizuku 或 root 可用时生效，其进程会在 Shizuku 重新启动后恢复，Root 模式下则在设备重启后恢复。
 
-在应用内通知或“关于”中打开新版本，即可下载并安装。系统安装程序打开前，应用会核对 APK 与 GitHub 公布的 SHA-256 是否一致，以及签名证书是否与已安装的版本相同。也可手动覆盖安装新版 APK。两种方式均会保留设置。设备重启后 Shizuku 未运行或授权被撤销时，须先恢复连接，才能读取或修改系统状态。已保存的历史记录不受影响，仍可查看。
+在应用内通知或“关于”中打开新版本，即可下载并安装。安装前，应用会核对 APK 与 GitHub 公布的 SHA-256 是否一致，以及签名证书是否与已安装的版本相同。核对通过后，应用经 Shizuku 或 root 直接安装，完成后重新打开。两者均不可用或安装失败时，改用系统安装程序。也可手动覆盖安装新版 APK。两种方式均会保留设置。设备重启后 Shizuku 未运行或授权被撤销时，须先恢复连接，才能读取或修改系统状态。已保存的历史记录不受影响，仍可查看。
 
 ### 已验证的设备
 
@@ -131,7 +131,7 @@ AppOpsNext 按以下流程修改并核对：
 | --- | --- |
 | `QUERY_ALL_PACKAGES` | 管理 AppOps 需要查询设备上所有的应用。 |
 | `INTERNET` | 仅用于检查新版本，以及在选择安装时下载新版本。 |
-| `REQUEST_INSTALL_PACKAGES` | 将下载的新版本交给系统安装程序，由系统请求确认。 |
+| `REQUEST_INSTALL_PACKAGES` | 无法经 Shizuku 或 root 安装时，将下载的新版本交给系统安装程序，由系统请求确认。 |
 | `POST_NOTIFICATIONS` | 显示新装应用自动套用模板的结果、实验性访问监测推送、设置守护提醒和当前的临时允许。 |
 | `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_SPECIAL_USE` | 在后台运行访问监测、设置守护的实时监听和临时允许的收回检查。 |
 
@@ -198,7 +198,7 @@ Android 代码位于 `app/src/main/java/dev/izumi/appopsnext/`。
 | `history/` | 系统历史的解析、刷新调度、本地缓存和单条记录存档。 |
 | `diagnostics/` | 环境和连接报告。 |
 | `monitor/` | 实验性功能访问监测：通过转发的 binder 调用注册监听、各监测点的通报设置、事件过滤、通知和监测记录。 |
-| `update/` | 通过 GitHub API 检查新版本，比较版本号，下载并校验新版 APK。 |
+| `update/` | 通过 GitHub API 检查新版本，比较版本号，下载、校验并安装新版 APK。 |
 | 仓库根目录的 [`daemon/`](daemon/) | 使用 Go 编写的守护进程，仅接受白名单中的命令。 |
 
 延伸阅读：[架构说明](docs/ARCHITECTURE.md) · [特权后端](docs/PRIVILEGED_BACKENDS.md) · [设备验证记录](docs/DEVICE_FINDINGS.md) · [发布检查清单](docs/RELEASE.md)。
