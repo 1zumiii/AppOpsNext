@@ -221,7 +221,9 @@ profile are eligible.
 
 The switch tracks a local request. An idle app alone does not prove a block.
 AppOpsNext reapplies saved requests for the same installation when privileged
-access returns after a reboot. Turn the switch off to remove the override and
+access returns after a reboot. Android can delay startup after unlocking.
+Apps may receive sensor data until AppOpsNext reconnects.
+Turn the switch off to remove the override and
 restore Android’s normal policy. If the app is removed, reboot to clear any
 remaining overrides. Device support varies.
 

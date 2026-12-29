@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
 import android.util.Log
+import androidx.core.content.edit
 import dev.izumi.appopsnext.apps.InstalledAppsRepository
 import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.WorkingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import rikka.shizuku.Shizuku
 
 /** A failed replay keeps the saved request visible so the user can still remove it. */
 internal enum class SensorBlockState(val requested: Boolean, val failed: Boolean = false) {
@@ -38,22 +41,38 @@ internal class SensorBlocks(
     val state = states.asStateFlow()
 
     fun start() {
-        PrivilegeAccess.addReadyListener({
-            scope.launch(Dispatchers.IO) {
-                mutex.withLock {
-                    if (!PrivilegeAccess.isReady()) return@withLock
-                    for ((name, identity) in preferences.all) {
-                        val app = apps.loadInstalledApp(name)
-                        val target = app?.let { SensorTarget.from(it, Process.myUid()) }
-                        if (target == null || target.identity != identity) {
-                            preferences.edit().remove(name).apply()
-                            continue
-                        }
-                        applyLocked(target, blocked = true)
+        PrivilegeAccess.addReadyListener(::replay, sticky = true)
+        // A Shizuku binder can arrive before the user grants permission.
+        if (PrivilegeAccess.mode == WorkingMode.SHIZUKU) {
+            Shizuku.addRequestPermissionResultListener { _, result ->
+                if (result == PackageManager.PERMISSION_GRANTED) replay()
+            }
+        }
+    }
+
+    private fun replay() {
+        scope.launch(Dispatchers.IO) {
+            mutex.withLock {
+                if (!PrivilegeAccess.isReady()) return@withLock
+                for ((name, identity) in preferences.all) {
+                    val app = try {
+                        apps.loadInstalledApp(name)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        // Keep the saved request for the next connection and continue with other apps.
+                        Log.w("SensorBlocks", "Could not read app during sensor replay", error)
+                        continue
                     }
+                    val target = app?.let { SensorTarget.from(it, Process.myUid()) }
+                    if (target == null || target.identity != identity) {
+                        preferences.edit { remove(name) }
+                        continue
+                    }
+                    applyLocked(target, blocked = true)
                 }
             }
-        }, sticky = true)
+        }
     }
 
     fun setBlocked(target: SensorTarget, blocked: Boolean) {
@@ -74,10 +93,10 @@ internal class SensorBlocks(
             check(info.sharedUserId == null && pm.getPackagesForUid(target.uid)?.singleOrNull() == target.packageName)
             SensorService(PrivilegeAccess.processLauncher()).setBlocked(target, blocked)
             if (blocked) {
-                preferences.edit().putString(target.packageName, target.identity).apply()
+                preferences.edit { putString(target.packageName, target.identity) }
                 states.value += target to SensorBlockState.BLOCKED
             } else {
-                preferences.edit().remove(target.packageName).apply()
+                preferences.edit { remove(target.packageName) }
                 states.value -= target
             }
         } catch (cancelled: CancellationException) {
