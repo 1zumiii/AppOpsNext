@@ -938,4 +938,7 @@
     <string name="permission_info_favorites">Frequently used: long-press a permission or tap the star in the top bar. Frequently used permissions come first in By permission and in app details.</string>
     <string name="permission_info_open">Tap an app to open its details, with its package, UID and change history.</string>
     <string name="permission_row_changed_by">AppOpsNext · %1$s</string>
+    <string name="sensor_block">Block sensor access</string>
+    <string name="sensor_block_explanation">Block motion and other sensor data for %1$s? This can prevent shake-triggered ads, but can also affect rotation, step tracking and games. AppOpsNext reapplies this setting when privileged access returns. Turn it off to restore Android’s policy.</string>
+    <string name="sensor_block_failed">Could not change sensor access. Check the connection and device support.</string>
 </resources>

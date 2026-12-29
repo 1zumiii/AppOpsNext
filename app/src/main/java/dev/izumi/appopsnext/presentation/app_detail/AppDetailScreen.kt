@@ -653,6 +653,8 @@ private fun DetailContent(
                         app = app,
                         operationCount = totalOperationCount.takeIf { snapshot != null && !showingCachedRows },
                         waitingForBackend = waitingForBackend,
+                        showSensorControl = !batchSelectionMode && snapshot != null &&
+                            (requestedPermissions as? RequestedPermissions.Available)?.hasExclusiveUid == true,
                     )
                 }
                 item {
@@ -895,6 +897,7 @@ private fun AppSummaryCard(
     app: InstalledApp,
     operationCount: Int?,
     waitingForBackend: Boolean,
+    showSensorControl: Boolean,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -950,6 +953,7 @@ private fun AppSummaryCard(
                 )
             }
         }
+        if (showSensorControl) SensorBlockControl(app)
     }
 }
 

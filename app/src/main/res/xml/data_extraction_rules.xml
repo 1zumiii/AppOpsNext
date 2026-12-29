@@ -8,6 +8,7 @@
          change log names the settings this app changed on this device, which
          another device does not share. -->
     <cloud-backup>
+        <exclude domain="sharedpref" path="sensor_blocks.xml" />
         <exclude
             domain="file"
             path="datastore/new_app_policy.preferences_pb" />
@@ -31,6 +32,7 @@
             path="appopsnext-diagnostic-marks.properties" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="sensor_blocks.xml" />
         <exclude
             domain="file"
             path="datastore/new_app_policy.preferences_pb" />
