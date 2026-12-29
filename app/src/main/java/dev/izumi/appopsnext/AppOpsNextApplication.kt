@@ -27,6 +27,7 @@ import dev.izumi.appopsnext.backup.AppBackupService
 import dev.izumi.appopsnext.diagnostics.DiagnosticEnvironmentCollector
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogRepository
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogTier
+import dev.izumi.appopsnext.sensors.SensorBlocks
 import dev.izumi.appopsnext.guard.GuardController
 import dev.izumi.appopsnext.guard.GuardNotifier
 import dev.izumi.appopsnext.guard.GuardRepository
@@ -86,6 +87,10 @@ class AppOpsNextApplication : Application() {
 
     val installedAppsRepository: InstalledAppsRepository by lazy {
         InstalledAppsRepository(this)
+    }
+
+    internal val sensorBlocks by lazy {
+        SensorBlocks(this, installedAppsRepository, applicationScope)
     }
 
     val userAppsRepository: UserAppsRepository by lazy {
@@ -373,6 +378,7 @@ class AppOpsNextApplication : Application() {
                     "workingMode=${PrivilegeAccess.mode}",
             tier = DiagnosticLogTier.IMPORTANT,
         )
+        sensorBlocks.start()
         newAppPolicyCoordinator.start()
         // Read early, so the first list that groups by it is already grouped.
         favoriteOperationsState

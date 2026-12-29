@@ -211,6 +211,22 @@ Select **Revoke now** to end it early. The notification names the app and
 operation and opens the app details. Temporary allowances work with Setting
 guard turned off.
 
+### Block sensor access
+
+In app details, **Block sensor access** asks Android’s SensorService to treat
+the app as idle even in the foreground. This can prevent motion-triggered ad
+redirects. It affects other sensor uses too, including games and step counting.
+It does not hide ads. Only non-system apps with an exclusive UID in the current
+profile are eligible.
+
+The switch tracks a local request. An idle app alone does not prove a block.
+AppOpsNext reapplies saved requests for the same installation when privileged
+access returns after a reboot. Android can delay startup after unlocking.
+Apps may receive sensor data until AppOpsNext reconnects.
+Turn the switch off to remove the override and
+restore Android’s normal policy. If the app is removed, reboot to clear any
+remaining overrides. Device support varies.
+
 ## Permissions and network use
 
 | Permission | Why it is needed |

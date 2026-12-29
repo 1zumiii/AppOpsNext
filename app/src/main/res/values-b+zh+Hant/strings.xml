@@ -923,4 +923,7 @@
     <string name="permission_info_favorites">常用：長按權限或點選上方工具列的星號，即可設為常用。常用權限在「依權限」清單和應用程式詳情中置頂顯示。</string>
     <string name="permission_info_open">點選應用程式即可開啟詳情，檢視套件名稱、UID 與修改紀錄。</string>
     <string name="permission_row_changed_by">AppOpsNext · %1$s</string>
+    <string name="sensor_block">封鎖感測器</string>
+    <string name="sensor_block_explanation">要阻止 %1$s 取得動作等感測器資料嗎？這能減少搖一搖廣告誤觸，也可能影響螢幕旋轉、計步和遊戲。重新取得權限後，AppOpsNext 會再次套用此設定。關閉後由系統管理。</string>
+    <string name="sensor_block_failed">無法變更感測器設定，請檢查連線及裝置支援情況。</string>
 </resources>
