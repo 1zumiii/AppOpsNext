@@ -54,6 +54,7 @@ class AppBackupService(
                     suppressBatteryNotice = settings.suppressBatteryNotice,
                     showAllMonitorOperations = settings.showAllMonitorOperations,
                     suppressAllOperationsWarning = settings.suppressAllOperationsWarning,
+                    suppressSensorBlockNotice = settings.suppressSensorBlockNotice,
                     saveIndividualHistory = settings.saveIndividualHistory,
                     savedHistoryOperations = settings.savedHistoryOperations,
                     appSortOrder = settings.appSortOrder,

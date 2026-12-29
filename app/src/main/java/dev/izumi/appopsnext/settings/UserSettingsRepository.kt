@@ -65,6 +65,9 @@ class UserSettingsRepository internal constructor(
                 suppressAllOperationsWarning =
                     preferences[Keys.SUPPRESS_ALL_OPERATIONS_WARNING]
                         ?: UserSettingsDefaults.SUPPRESS_ALL_OPERATIONS_WARNING,
+                suppressSensorBlockNotice =
+                    preferences[Keys.SUPPRESS_SENSOR_BLOCK_NOTICE]
+                        ?: UserSettingsDefaults.SUPPRESS_SENSOR_BLOCK_NOTICE,
                 saveIndividualHistory =
                     preferences[Keys.SAVE_INDIVIDUAL_HISTORY]
                         ?: UserSettingsDefaults.SAVE_INDIVIDUAL_HISTORY,
@@ -178,6 +181,12 @@ class UserSettingsRepository internal constructor(
         }
     }
 
+    suspend fun setSensorBlockNoticeSuppressed(suppressed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.SUPPRESS_SENSOR_BLOCK_NOTICE] = suppressed
+        }
+    }
+
     suspend fun setSaveIndividualHistory(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.SAVE_INDIVIDUAL_HISTORY] = enabled
@@ -238,6 +247,7 @@ class UserSettingsRepository internal constructor(
             put(Keys.SUPPRESS_BATTERY_NOTICE, backup.suppressBatteryNotice)
             put(Keys.SHOW_ALL_MONITOR_OPERATIONS, backup.showAllMonitorOperations)
             put(Keys.SUPPRESS_ALL_OPERATIONS_WARNING, backup.suppressAllOperationsWarning)
+            put(Keys.SUPPRESS_SENSOR_BLOCK_NOTICE, backup.suppressSensorBlockNotice)
             put(Keys.SAVE_INDIVIDUAL_HISTORY, backup.saveIndividualHistory)
             backup.savedHistoryOperations?.let {
                 preferences[Keys.SAVED_HISTORY_OPERATIONS] = it
@@ -272,6 +282,8 @@ class UserSettingsRepository internal constructor(
             booleanPreferencesKey("suppress_battery_notice")
         val SHOW_ALL_MONITOR_OPERATIONS =
             booleanPreferencesKey("show_all_monitor_operations")
+        val SUPPRESS_SENSOR_BLOCK_NOTICE =
+            booleanPreferencesKey("suppress_sensor_block_notice")
         // The key carries the wording it was answered for: "don't ask again" was
         // given for a particular warning, and a materially different one has to
         // be shown again rather than inheriting that answer.

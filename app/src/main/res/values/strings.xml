@@ -939,6 +939,10 @@
     <string name="permission_info_open">Tap an app to open its details, with its package, UID and change history.</string>
     <string name="permission_row_changed_by">AppOpsNext · %1$s</string>
     <string name="sensor_block">Block sensor access</string>
-    <string name="sensor_block_explanation">Block motion and other sensor data for %1$s? This can prevent shake-triggered ads, but can also affect rotation, step tracking and games. AppOpsNext reapplies this setting when privileged access returns. Turn it off to restore Android’s policy.</string>
+    <string name="sensor_block_title">Block sensor access</string>
+    <string name="sensor_block_explanation">Prevent %1$s from accessing motion and other sensor data. This can reduce unwanted redirects from shake-triggered ads, but may affect features such as step tracking and games.</string>
+    <string name="sensor_block_replay">AppOpsNext automatically reapplies this setting when privileged access is restored. Turning it off returns control of sensor access to Android.</string>
+    <string name="sensor_block_dont_show">Don’t show again</string>
+    <string name="sensor_block_confirm">Block</string>
     <string name="sensor_block_failed">Could not change sensor access. Check the connection and device support.</string>
 </resources>

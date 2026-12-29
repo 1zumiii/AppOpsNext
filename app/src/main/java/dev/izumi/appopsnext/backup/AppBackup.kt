@@ -32,6 +32,7 @@ data class UserSettingsBackup(
     val suppressBatteryNotice: Boolean? = null,
     val showAllMonitorOperations: Boolean? = null,
     val suppressAllOperationsWarning: Boolean? = null,
+    val suppressSensorBlockNotice: Boolean? = null,
     val saveIndividualHistory: Boolean? = null,
     val savedHistoryOperations: Set<String>? = null,
     val appSortOrder: AppSortOrder? = null,
@@ -210,6 +211,7 @@ private object SettingsLines {
     private const val SUPPRESS_BATTERY_NOTICE = "suppress_battery_notice"
     private const val SHOW_ALL_MONITOR_OPERATIONS = "show_all_monitor_operations"
     private const val SUPPRESS_ALL_OPERATIONS_WARNING = "suppress_all_operations_warning_noise_rom"
+    private const val SUPPRESS_SENSOR_BLOCK_NOTICE = "suppress_sensor_block_notice"
     private const val SAVE_INDIVIDUAL_HISTORY = "save_individual_history"
     private const val SAVED_HISTORY_OPERATIONS = "saved_history_operations"
     private const val APP_SORT_ORDER = "app_sort_order"
@@ -230,6 +232,7 @@ private object SettingsLines {
             put(SUPPRESS_BATTERY_NOTICE, settings.suppressBatteryNotice)
             put(SHOW_ALL_MONITOR_OPERATIONS, settings.showAllMonitorOperations)
             put(SUPPRESS_ALL_OPERATIONS_WARNING, settings.suppressAllOperationsWarning)
+            put(SUPPRESS_SENSOR_BLOCK_NOTICE, settings.suppressSensorBlockNotice)
             put(SAVE_INDIVIDUAL_HISTORY, settings.saveIndividualHistory)
             settings.savedHistoryOperations?.let {
                 add("$SAVED_HISTORY_OPERATIONS=${it.sorted().joinToString(",")}")
@@ -254,6 +257,7 @@ private object SettingsLines {
             suppressBatteryNotice = flag(SUPPRESS_BATTERY_NOTICE),
             showAllMonitorOperations = flag(SHOW_ALL_MONITOR_OPERATIONS),
             suppressAllOperationsWarning = flag(SUPPRESS_ALL_OPERATIONS_WARNING),
+            suppressSensorBlockNotice = flag(SUPPRESS_SENSOR_BLOCK_NOTICE),
             saveIndividualHistory = flag(SAVE_INDIVIDUAL_HISTORY),
             savedHistoryOperations = fields[SAVED_HISTORY_OPERATIONS]?.let(::nameSet),
             appSortOrder = AppSortOrder.fromName(fields[APP_SORT_ORDER]),

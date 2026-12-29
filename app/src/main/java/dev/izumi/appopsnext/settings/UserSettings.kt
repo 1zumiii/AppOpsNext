@@ -12,6 +12,7 @@ object UserSettingsDefaults {
     const val SUPPRESS_BATTERY_NOTICE = false
     const val SHOW_ALL_MONITOR_OPERATIONS = false
     const val SUPPRESS_ALL_OPERATIONS_WARNING = false
+    const val SUPPRESS_SENSOR_BLOCK_NOTICE = false
     const val SAVE_INDIVIDUAL_HISTORY = false
     const val INSTANT_NEW_APP_RULES = true
     const val RESTORE_ON_REINSTALL = false
@@ -42,6 +43,8 @@ data class UserSettings(
         UserSettingsDefaults.SHOW_ALL_MONITOR_OPERATIONS,
     val suppressAllOperationsWarning: Boolean =
         UserSettingsDefaults.SUPPRESS_ALL_OPERATIONS_WARNING,
+    val suppressSensorBlockNotice: Boolean =
+        UserSettingsDefaults.SUPPRESS_SENSOR_BLOCK_NOTICE,
     /** Keeps individual history records past the system's seven days. */
     val saveIndividualHistory: Boolean =
         UserSettingsDefaults.SAVE_INDIVIDUAL_HISTORY,

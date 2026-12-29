@@ -20,6 +20,7 @@ class UserSettingsTest {
         assertTrue(settings.hideSystemApps)
         assertFalse(settings.suppressDenyFallbackNotice)
         assertFalse(settings.suppressPermissionFlagNotice)
+        assertFalse(settings.suppressSensorBlockNotice)
         assertFalse(settings.autoApplyNewAppTemplate)
     }
 

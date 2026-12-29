@@ -38,6 +38,7 @@ class AppBackupCodecTest {
             hideSystemApps = false,
             autoApplyNewAppTemplate = true,
             restoreOnReinstall = true,
+            suppressSensorBlockNotice = true,
             savedHistoryOperations = setOf("android:camera", "android:coarse_location"),
             favoriteOperations = setOf("android:camera", "android:10008"),
             appSortOrder = AppSortOrder.INSTALL_TIME,

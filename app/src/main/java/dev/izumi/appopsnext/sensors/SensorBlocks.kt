@@ -1,13 +1,5 @@
 package dev.izumi.appopsnext.sensors
 
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Process
-import android.util.Log
-import androidx.core.content.edit
-import dev.izumi.appopsnext.apps.InstalledAppsRepository
-import dev.izumi.appopsnext.privilege.PrivilegeAccess
-import dev.izumi.appopsnext.privilege.WorkingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,10 +8,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import rikka.shizuku.Shizuku
 
 /** A failed replay keeps the saved request visible so the user can still remove it. */
 internal enum class SensorBlockState(val requested: Boolean, val failed: Boolean = false) {
+    /** Saved earlier and not applied by this process yet. */
+    SAVED(true),
     BLOCKING(false),
     UPDATING_SAVED(true),
     BLOCKED(true),
@@ -27,87 +20,116 @@ internal enum class SensorBlockState(val requested: Boolean, val failed: Boolean
     FAILED_WITH_REQUEST(true, failed = true),
 }
 
+/** The saved requests, as package name to [SensorTarget.identity]. */
+internal interface SensorBlockStore {
+    fun load(): Map<String, String>
+
+    fun save(target: SensorTarget)
+
+    fun remove(packageName: String)
+}
+
+internal interface SensorBlockBackend {
+    fun isReady(): Boolean
+
+    /** The installed app as a target, or null when it is gone or cannot be blocked. */
+    suspend fun find(packageName: String): SensorTarget?
+
+    /** Throws unless [target] is still the installed app and the only one with its UID. */
+    fun verify(target: SensorTarget)
+
+    fun setBlocked(target: SensorTarget, blocked: Boolean)
+}
+
 /** Serializes startup replay and user requests, including when the detail page is closed. */
 internal class SensorBlocks(
-    private val context: Context,
-    private val apps: InstalledAppsRepository,
+    private val store: SensorBlockStore,
+    private val backend: SensorBlockBackend,
     private val scope: CoroutineScope,
+    private val onFailure: (message: String, error: Exception) -> Unit,
 ) {
-    private val preferences by lazy {
-        context.getSharedPreferences("sensor_blocks", Context.MODE_PRIVATE)
-    }
     private val mutex = Mutex()
     private val states = MutableStateFlow<Map<SensorTarget, SensorBlockState>>(emptyMap())
     val state = states.asStateFlow()
 
-    fun start() {
-        PrivilegeAccess.addReadyListener(::replay, sticky = true)
-        // A Shizuku binder can arrive before the user grants permission.
-        if (PrivilegeAccess.mode == WorkingMode.SHIZUKU) {
-            Shizuku.addRequestPermissionResultListener { _, result ->
-                if (result == PackageManager.PERMISSION_GRANTED) replay()
+    /** Shows the saved requests before privileged access is there to apply them. */
+    fun loadSaved() = launchLocked {
+        for ((name, identity) in store.load()) {
+            val target = SensorTarget.fromSaved(name, identity) ?: continue
+            if (target !in states.value) states.value += target to SensorBlockState.SAVED
+        }
+    }
+
+    /**
+     * Applies the saved requests again. With [onlyMissing], those this process
+     * has already applied are left alone.
+     */
+    fun replay(onlyMissing: Boolean = false) = launchLocked {
+        if (!backend.isReady()) return@launchLocked
+        for ((name, identity) in store.load()) {
+            val target = try {
+                backend.find(name)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Keep the saved request for the next connection and continue with other apps.
+                onFailure("Could not read the app to block its sensors again. package=$name", error)
+                continue
             }
-        }
-    }
-
-    private fun replay() {
-        scope.launch(Dispatchers.IO) {
-            mutex.withLock {
-                if (!PrivilegeAccess.isReady()) return@withLock
-                for ((name, identity) in preferences.all) {
-                    val app = try {
-                        apps.loadInstalledApp(name)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        // Keep the saved request for the next connection and continue with other apps.
-                        Log.w("SensorBlocks", "Could not read app during sensor replay", error)
-                        continue
-                    }
-                    val target = app?.let { SensorTarget.from(it, Process.myUid()) }
-                    if (target == null || target.identity != identity) {
-                        preferences.edit { remove(name) }
-                        continue
-                    }
-                    applyLocked(target, blocked = true)
-                }
+            if (target == null || target.identity != identity) {
+                store.remove(name)
+                states.value = states.value.filterKeys { it.packageName != name }
+                continue
             }
+            if (onlyMissing && states.value[target] == SensorBlockState.BLOCKED) continue
+            applyLocked(target, blocked = true)
         }
     }
 
-    fun setBlocked(target: SensorTarget, blocked: Boolean) {
-        scope.launch(Dispatchers.IO) {
-            mutex.withLock { applyLocked(target, blocked) }
-        }
+    fun setBlocked(target: SensorTarget, blocked: Boolean) = launchLocked { applyLocked(target, blocked) }
+
+    private fun launchLocked(block: suspend () -> Unit) {
+        scope.launch(Dispatchers.IO) { mutex.withLock { block() } }
     }
 
-    @Suppress("DEPRECATION") // sharedUserId also catches a shared UID with only one installed app.
     private fun applyLocked(target: SensorTarget, blocked: Boolean) {
-        val saved = preferences.getString(target.packageName, null) == target.identity
+        val saved = store.load()[target.packageName] == target.identity
         states.value += target to if (saved) SensorBlockState.UPDATING_SAVED else SensorBlockState.BLOCKING
+        var savedNow = false
         try {
-            check(PrivilegeAccess.isReady())
-            val pm = context.packageManager
-            val info = pm.getPackageInfo(target.packageName, PackageManager.PackageInfoFlags.of(0))
-            check(info.applicationInfo?.uid == target.uid && info.firstInstallTime == target.installedAt)
-            check(info.sharedUserId == null && pm.getPackagesForUid(target.uid)?.singleOrNull() == target.packageName)
-            SensorService(PrivilegeAccess.processLauncher()).setBlocked(target, blocked)
+            check(backend.isReady()) { "Privileged access is unavailable" }
+            backend.verify(target)
+            if (blocked && !saved) {
+                // Saved first: a block that outlives a timeout or this process must
+                // not be left in place with nothing here that shows or removes it.
+                store.save(target)
+                savedNow = true
+            }
+            backend.setBlocked(target, blocked)
             if (blocked) {
-                preferences.edit { putString(target.packageName, target.identity) }
                 states.value += target to SensorBlockState.BLOCKED
             } else {
-                preferences.edit { remove(target.packageName) }
+                store.remove(target.packageName)
                 states.value -= target
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (error: Exception) {
-            Log.w("SensorBlocks", "Could not change sensor access", error)
-            states.value += target to if (saved) {
+            onFailure("Could not change sensor access. package=${target.packageName}, block=$blocked", error)
+            val stillSaved = saved || savedNow && !undo(target)
+            states.value += target to if (stillSaved) {
                 SensorBlockState.FAILED_WITH_REQUEST
             } else {
                 SensorBlockState.FAILED_TO_BLOCK
             }
         }
+    }
+
+    /** The failed command may still have taken effect, so the request only goes once a reset succeeds. */
+    private fun undo(target: SensorTarget): Boolean = try {
+        backend.setBlocked(target, false)
+        store.remove(target.packageName)
+        true
+    } catch (error: Exception) {
+        onFailure("Could not reset sensor access after a failed block. package=${target.packageName}", error)
+        false
     }
 }

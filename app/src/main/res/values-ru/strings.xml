@@ -954,6 +954,10 @@
     <string name="permission_info_open">Нажмите на приложение, чтобы открыть его сведения с именем пакета, UID и историей изменений.</string>
     <string name="permission_row_changed_by">AppOpsNext · %1$s</string>
     <string name="sensor_block">Блокировать датчики</string>
-    <string name="sensor_block_explanation">Запретить приложению %1$s получать данные движения и других датчиков? Это может предотвратить переходы по рекламе при встряхивании, но также повлиять на поворот экрана, шагомер и игры. AppOpsNext повторит блокировку при восстановлении привилегий. Выключите её, чтобы вернуть системное управление.</string>
+    <string name="sensor_block_title">Блокировка датчиков</string>
+    <string name="sensor_block_explanation">Запретить приложению %1$s доступ к данным датчиков, в том числе датчиков движения. Это поможет сократить случайные переходы по рекламе при встряхивании устройства, но может повлиять на подсчёт шагов и работу игр.</string>
+    <string name="sensor_block_replay">AppOpsNext автоматически повторно применит эту настройку после восстановления привилегированного доступа. При отключении доступом к датчикам снова будет управлять Android.</string>
+    <string name="sensor_block_dont_show">Больше не показывать</string>
+    <string name="sensor_block_confirm">Заблокировать</string>
     <string name="sensor_block_failed">Не удалось изменить доступ к датчикам. Проверьте подключение и поддержку устройства.</string>
 </resources>

@@ -11,15 +11,29 @@ internal data class SensorTarget(val packageName: String, val uid: Int, val inst
     val identity: String get() = "$uid:$installedAt"
 
     companion object {
+        /** Reads back a request stored as [packageName] and [identity]. */
+        fun fromSaved(packageName: String, identity: String): SensorTarget? {
+            val uid = identity.substringBefore(':').toIntOrNull() ?: return null
+            val installedAt = identity.substringAfter(':').toLongOrNull() ?: return null
+            return SensorTarget(packageName, uid, installedAt)
+        }
+
+        /**
+         * Only apps of the primary user. SensorService looks the package up there
+         * whatever `--user` says, and for an app the primary user does not have it
+         * overrides a UID that does not exist and still reports success.
+         */
         fun from(app: InstalledApp, ownUid: Int): SensorTarget? {
             val installedAt = app.firstInstallTimeMillis ?: return null
             if (app.isSystemApp || app.uid == ownUid || installedAt <= 0 ||
-                UserUids.userIdOf(app.uid) != UserUids.userIdOf(ownUid) ||
+                UserUids.userIdOf(app.uid) != PRIMARY_USER || UserUids.userIdOf(ownUid) != PRIMARY_USER ||
                 UserUids.appIdOf(app.uid) !in 10000..19999 ||
                 !PackageNameValidator.isValid(app.packageName)
             ) return null
             return SensorTarget(app.packageName, app.uid, installedAt)
         }
+
+        private const val PRIMARY_USER = 0
     }
 }
 
@@ -44,9 +58,16 @@ internal class SensorService(private val launcher: PrivilegedProcessLauncher) {
         val process = launcher.launch(listOf("/system/bin/cmd", "sensorservice") + args)
         try {
             check(process.waitFor(5, TimeUnit.SECONDS)) { "SensorService timed out" }
-            check(process.exitValue() == 0) { "SensorService returned ${process.exitValue()}" }
+            check(process.exitValue() == 0) {
+                val reason = runCatching { process.stderr.bufferedReader().readText().trim() }.getOrDefault("")
+                "SensorService returned ${process.exitValue()}. ${reason.take(MAX_REASON_LENGTH)}".trim()
+            }
         } finally {
             process.destroy()
         }
+    }
+
+    private companion object {
+        const val MAX_REASON_LENGTH = 200
     }
 }

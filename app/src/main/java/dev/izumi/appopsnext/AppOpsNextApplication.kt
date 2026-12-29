@@ -8,6 +8,9 @@ import android.os.Looper
 import dev.izumi.appopsnext.privilege.PrivilegeAccess
 import dev.izumi.appopsnext.privilege.WorkingMode
 import dev.izumi.appopsnext.privilege.WorkingModeStore
+import dev.izumi.appopsnext.sensors.PreferencesSensorBlockStore
+import dev.izumi.appopsnext.sensors.PrivilegedSensorBlockBackend
+import dev.izumi.appopsnext.sensors.SensorBlocks
 import dev.izumi.appopsnext.root.RootAccess
 import android.os.Process
 import android.os.Build
@@ -27,7 +30,6 @@ import dev.izumi.appopsnext.backup.AppBackupService
 import dev.izumi.appopsnext.diagnostics.DiagnosticEnvironmentCollector
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogRepository
 import dev.izumi.appopsnext.diagnostics.DiagnosticLogTier
-import dev.izumi.appopsnext.sensors.SensorBlocks
 import dev.izumi.appopsnext.guard.GuardController
 import dev.izumi.appopsnext.guard.GuardNotifier
 import dev.izumi.appopsnext.guard.GuardRepository
@@ -90,7 +92,12 @@ class AppOpsNextApplication : Application() {
     }
 
     internal val sensorBlocks by lazy {
-        SensorBlocks(this, installedAppsRepository, applicationScope)
+        SensorBlocks(
+            store = PreferencesSensorBlockStore(this),
+            backend = PrivilegedSensorBlockBackend(this, installedAppsRepository),
+            scope = applicationScope,
+            onFailure = { message, error -> diagnosticLogRepository.error("SensorBlocks", message, error) },
+        )
     }
 
     val userAppsRepository: UserAppsRepository by lazy {
@@ -378,7 +385,8 @@ class AppOpsNextApplication : Application() {
                     "workingMode=${PrivilegeAccess.mode}",
             tier = DiagnosticLogTier.IMPORTANT,
         )
-        sensorBlocks.start()
+        sensorBlocks.loadSaved()
+        PrivilegeAccess.addReadyListener({ sensorBlocks.replay() }, sticky = true)
         newAppPolicyCoordinator.start()
         // Read early, so the first list that groups by it is already grouped.
         favoriteOperationsState
@@ -388,7 +396,11 @@ class AppOpsNextApplication : Application() {
         applicationScope.launch {
             privilegedServiceClient.state
                 .filterIsInstance<PrivilegedServiceState.Connected>()
-                .collect { appOpsReadCapabilities.resolve() }
+                .collect {
+                    // Shizuku can grant access after its binder arrived, which only shows here.
+                    sensorBlocks.replay(onlyMissing = true)
+                    appOpsReadCapabilities.resolve()
+                }
         }
     }
 
