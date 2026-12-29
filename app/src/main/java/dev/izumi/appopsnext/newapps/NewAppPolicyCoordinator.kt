@@ -235,8 +235,10 @@ class NewAppPolicyCoordinator(
 
     private suspend fun reconcileAndProcessLocked(reason: String) {
         val installedApps = scanner.scanUserApps()
+        val (hidden, visible) = installedApps.partition { it.isHidden }
         val result = stateRepository.reconcile(
-            installedApps.map { it.fingerprint },
+            installed = visible.map { it.fingerprint },
+            hidden = hidden.map { it.fingerprint },
         )
         if (result.initializedBaseline) {
             diagnosticLog.info(
@@ -271,7 +273,9 @@ class NewAppPolicyCoordinator(
     private suspend fun processPendingLocked(
         installedApps: List<InstalledPackageRecord>,
     ) {
-        val pending = stateRepository.pending()
+        // A hidden app keeps waiting until it is shown again.
+        val hidden = installedApps.filter { it.isHidden }.mapTo(HashSet()) { it.fingerprint }
+        val pending = stateRepository.pending().filterNot { it in hidden }
         if (pending.isEmpty()) return
         // Installs seen from the background connect the backend themselves,
         // so the rules do not wait for the app to be opened.

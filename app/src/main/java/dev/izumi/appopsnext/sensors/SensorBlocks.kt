@@ -35,6 +35,9 @@ internal interface SensorBlockBackend {
     /** The installed app as a target, or null when it is gone or cannot be blocked. */
     suspend fun find(packageName: String): SensorTarget?
 
+    /** Whether the app is installed but hidden, as some freezers do. [find] does not see it then. */
+    suspend fun isHidden(packageName: String): Boolean
+
     /** Throws unless [target] is still the installed app and the only one with its UID. */
     fun verify(target: SensorTarget)
 
@@ -68,7 +71,8 @@ internal class SensorBlocks(
         if (!backend.isReady()) return@launchLocked
         for ((name, identity) in store.load()) {
             val target = try {
-                backend.find(name)
+                // A hidden app keeps its request, which applies once it is shown again.
+                backend.find(name) ?: if (backend.isHidden(name)) continue else null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

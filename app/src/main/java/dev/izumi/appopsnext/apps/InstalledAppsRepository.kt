@@ -140,6 +140,26 @@ class InstalledAppsRepository(
         }
     }
 
+    /**
+     * The install times of those of [packageNames] that are installed, also
+     * while hidden. Freezers can hide an app instead of disabling it. It keeps
+     * its settings then, but the usual queries leave it out as if it were gone.
+     */
+    suspend fun installTimes(packageNames: Collection<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+        packageNames.mapNotNull { name ->
+            try {
+                packageManager.getPackageInfo(name, HiddenPackages.QUERY)
+                    .takeIf(HiddenPackages::isInstalled)
+                    ?.let { name to it.firstInstallTime }
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+        }.toMap()
+    }
+
+    suspend fun isHidden(packageName: String): Boolean =
+        loadInstalledApp(packageName) == null && installTimes(listOf(packageName)).isNotEmpty()
+
     suspend fun loadInstalledApps(forceRefresh: Boolean = false): List<InstalledApp> =
         withContext(Dispatchers.IO) {
             cacheMutex.withLock {

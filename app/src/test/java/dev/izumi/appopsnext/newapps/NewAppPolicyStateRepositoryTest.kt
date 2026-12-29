@@ -85,6 +85,30 @@ class NewAppPolicyStateRepositoryTest {
         assertEquals(listOf(waiting), repository.pending())
     }
 
+    @Test fun `an app hidden by a freezer is not new when it is shown again`() = runBlocking {
+        repository.reconcile(listOf(existing, done))
+
+        assertTrue(repository.reconcile(listOf(existing), hidden = listOf(done)).detected.isEmpty())
+        assertTrue(repository.reconcile(listOf(existing, done)).detected.isEmpty())
+        assertTrue(repository.pending().isEmpty())
+    }
+
+    @Test fun `an app hidden since before the first scan is not new either`() = runBlocking {
+        repository.reconcile(listOf(existing), hidden = listOf(done))
+        assertTrue(repository.reconcile(listOf(existing, done)).detected.isEmpty())
+
+        // As after an update from a version that did not count hidden apps.
+        assertTrue(repository.reconcile(listOf(existing, done), hidden = listOf(waiting)).detected.isEmpty())
+        assertTrue(repository.reconcile(listOf(existing, done, waiting)).detected.isEmpty())
+    }
+
+    @Test fun `an app installed again after a removal is still new`() = runBlocking {
+        repository.reconcile(listOf(existing, done))
+        repository.reconcile(listOf(existing))
+        val again = done.copy(firstInstallTimeMillis = 9_000)
+        assertEquals(listOf(again), repository.reconcile(listOf(existing, again)).detected)
+    }
+
     /** The first scan only records what is there, so the two apps arrive after it. */
     private suspend fun installBoth() {
         repository.reconcile(listOf(existing))

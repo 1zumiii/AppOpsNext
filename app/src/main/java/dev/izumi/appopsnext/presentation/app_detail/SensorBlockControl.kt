@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,8 +39,16 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun SensorBlockControl(app: InstalledApp) {
-    val target = SensorTarget.from(app, Process.myUid()) ?: return
     val application = LocalContext.current.applicationContext as AppOpsNextApplication
+    // An app opened from saved history comes without its install time.
+    val installed by produceState(app, app) {
+        if (app.firstInstallTimeMillis == null && app.userId == null) {
+            application.installedAppsRepository.loadInstalledApp(app.packageName)
+                ?.takeIf { it.uid == app.uid }
+                ?.let { value = it }
+        }
+    }
+    val target = SensorTarget.from(installed, Process.myUid()) ?: return
     val blocks = application.sensorBlocks
     val scope = rememberCoroutineScope()
     val settings by application.userSettingsRepository.settings.collectAsStateWithLifecycle(null)

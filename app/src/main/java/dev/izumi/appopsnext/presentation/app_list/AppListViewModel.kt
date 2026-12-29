@@ -237,9 +237,20 @@ class AppListViewModel(
     private suspend fun pruneChanges(userId: Int?, apps: List<InstalledApp>) {
         if (apps.isEmpty()) return
         runCatching {
+            val listed = apps.associate { it.packageName to it.firstInstallTimeMillis }
+            // A hidden app is missing from the list but still has its settings.
+            val unlisted = if (userId == null) {
+                repository.installTimes(
+                    changeLog.records.first()
+                        .filter { it.userId == userApps.currentUserId && it.packageName !in listed }
+                        .mapTo(HashSet()) { it.packageName },
+                )
+            } else {
+                emptyMap()
+            }
             changeLog.prune(
                 userId = userId,
-                installed = apps.associate { it.packageName to it.firstInstallTimeMillis },
+                installed = listed + unlisted,
                 // Kept only while they can be used, so nothing lingers with the setting off.
                 keepRemovedMillis = AppOpChangeRecords.KEEP_REMOVED_MILLIS
                     .takeIf { settingsRepository.settings.first().restoreOnReinstall },

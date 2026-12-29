@@ -16,7 +16,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.izumi.appopsnext.AppOpsNextApplication
 import dev.izumi.appopsnext.R
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -826,28 +825,6 @@ fun AppOpsRootScreen(
     )
 }
 
-/** Keeps the opened app across activity recreation, such as a rotation. */
-private val InstalledAppStateSaver = listSaver<InstalledApp?, Any>(
-    save = { app ->
-        app?.let {
-            listOf(it.label, it.packageName, it.uid, it.isSystemApp, it.userId ?: NO_USER)
-        }.orEmpty()
-    },
-    restore = { values ->
-        values.takeIf { it.size == SAVED_APP_FIELD_COUNT }?.let {
-            InstalledApp(
-                label = it[0] as String,
-                packageName = it[1] as String,
-                uid = it[2] as Int,
-                isSystemApp = it[3] as Boolean,
-                userId = (it[4] as Int).takeIf { id -> id != NO_USER },
-            )
-        }
-    },
-)
-
-private const val SAVED_APP_FIELD_COUNT = 5
-private const val NO_USER = -1
 private const val ROUTE_EXPERIMENTAL = "experimental"
 private const val ROUTE_WATCHERS = "watchers"
 private const val ROUTE_GUARD = "guard"

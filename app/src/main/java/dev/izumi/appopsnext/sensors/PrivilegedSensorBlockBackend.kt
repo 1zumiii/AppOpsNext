@@ -19,6 +19,8 @@ internal class PrivilegedSensorBlockBackend(
     override suspend fun find(packageName: String): SensorTarget? =
         apps.loadInstalledApp(packageName)?.let { SensorTarget.from(it, Process.myUid()) }
 
+    override suspend fun isHidden(packageName: String): Boolean = apps.isHidden(packageName)
+
     @Suppress("DEPRECATION") // sharedUserId also catches a shared UID with only one installed app.
     override fun verify(target: SensorTarget) {
         val info = packageManager.getPackageInfo(target.packageName, PackageManager.PackageInfoFlags.of(0))

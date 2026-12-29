@@ -100,6 +100,31 @@ class SensorBlocksTest {
         assertEquals(1, failures.size)
     }
 
+    @Test
+    fun hiddenAppKeepsItsRequestAndIsBlockedOnceShown() {
+        store.save(one)
+        backend.hidden = setOf(one.packageName)
+        run { loadSaved() }
+        run { replay() }
+        assertEquals(one.identity, store.saved[one.packageName])
+        assertEquals(SensorBlockState.SAVED, blocks.state.value[one])
+        assertTrue(backend.commands.isEmpty())
+
+        backend.hidden = emptySet()
+        backend.installed = listOf(one)
+        run { replay(onlyMissing = true) }
+        assertEquals(SensorBlockState.BLOCKED, blocks.state.value[one])
+    }
+
+    @Test
+    fun removedAppLosesItsRequest() {
+        store.save(one)
+        run { loadSaved() }
+        run { replay() }
+        assertTrue(store.saved.isEmpty())
+        assertNull(blocks.state.value[one])
+    }
+
     private fun run(action: SensorBlocks.() -> Unit) = runBlocking {
         blocks.action()
         job.children.forEach { it.join() }
@@ -124,6 +149,7 @@ class SensorBlocksTest {
     private class FakeBackend(private val store: FakeStore) : SensorBlockBackend {
         val commands = mutableListOf<Command>()
         var installed = emptyList<SensorTarget>()
+        var hidden = emptySet<String>()
         var ready = true
         var mismatched = false
         var failBlock = false
@@ -135,6 +161,8 @@ class SensorBlocksTest {
             check(!packageName.endsWith("unreadable")) { "unreadable" }
             return installed.firstOrNull { it.packageName == packageName }
         }
+
+        override suspend fun isHidden(packageName: String) = packageName in hidden
 
         override fun verify(target: SensorTarget) = check(!mismatched) { "mismatched" }
 

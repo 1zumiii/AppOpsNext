@@ -396,6 +396,8 @@ class AppOpsNextApplication : Application() {
     fun onAppForeground() {
         privilegedServiceClient.onAppForeground()
         restoreMonitor()
+        // An app that was hidden when the saved requests were applied may be back.
+        sensorBlocks.replay(onlyMissing = true)
     }
 
     /** Called when the last screen closes. */

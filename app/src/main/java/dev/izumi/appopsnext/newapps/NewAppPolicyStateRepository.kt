@@ -34,8 +34,13 @@ class NewAppPolicyStateRepository internal constructor(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
+    /**
+     * Finds the installations not seen before. Those in [hidden] count as seen,
+     * so an app that a freezer hides and shows again is not taken for new.
+     */
     suspend fun reconcile(
         installed: List<InstalledPackageFingerprint>,
+        hidden: List<InstalledPackageFingerprint> = emptyList(),
     ): NewAppReconcileResult {
         var result = NewAppReconcileResult(
             initializedBaseline = false,
@@ -43,8 +48,9 @@ class NewAppPolicyStateRepository internal constructor(
         )
         dataStore.edit { preferences ->
             val installedSet = installed.toSet()
+            val present = installedSet + hidden
             if (preferences[Keys.BASELINE_INITIALIZED] != true) {
-                preferences[Keys.SEEN_INSTALLATIONS] = encode(installedSet)
+                preferences[Keys.SEEN_INSTALLATIONS] = encode(present)
                 preferences[Keys.BASELINE_INITIALIZED] = true
                 preferences.remove(Keys.PENDING_INSTALLATIONS)
                 result = result.copy(initializedBaseline = true)
@@ -54,7 +60,7 @@ class NewAppPolicyStateRepository internal constructor(
             val seen = decode(preferences[Keys.SEEN_INSTALLATIONS])
             val detected = installedSet.subtract(seen)
             val pending = decode(preferences[Keys.PENDING_INSTALLATIONS])
-            preferences[Keys.SEEN_INSTALLATIONS] = encode(installedSet)
+            preferences[Keys.SEEN_INSTALLATIONS] = encode(present)
             preferences[Keys.PENDING_INSTALLATIONS] =
                 encode(pending + detected)
             result = result.copy(
