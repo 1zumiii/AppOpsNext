@@ -64,7 +64,7 @@ class RevokedCompatFallbackExecutorTest {
 
     @Test
     fun `deny and default are left to the existing fallbacks`() = runBlocking {
-        for (mode in listOf(AppOpMode.DENY, AppOpMode.DEFAULT)) {
+        for (mode in listOf(AppOpMode.DENY, AppOpMode.ASK)) {
             val failure = rejected()
             val outcome = executor.execute(
                 operationName = "CAMERA",

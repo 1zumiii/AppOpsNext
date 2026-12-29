@@ -5,6 +5,7 @@ import dev.izumi.appopsnext.appops.model.AppOpEntry
 import dev.izumi.appopsnext.appops.model.AppOpScope
 import dev.izumi.appopsnext.appops.model.MiuiOps
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppOpDisplayCatalogTest {
@@ -203,4 +204,34 @@ class AppOpDisplayCatalogTest {
         details = null,
         hasUidModePrefix = isUid,
     )
+
+    @Test
+    fun `a controlled operation shows and writes the mode of its controller`() {
+        val items = AppOpDisplayCatalog.build(
+            entries = listOf(
+                AppOpEntry("WIFI_SCAN", "allow", "time=+2m ago", false),
+                AppOpEntry("COARSE_LOCATION", "ignore", null, true),
+            ),
+            query = "",
+            labelResolver = { "label$it" },
+        )
+
+        val scan = items.single { it.operationName == "WIFI_SCAN" }
+        assertEquals("ignore", scan.mode)
+        assertEquals(AppOpScope.UID, scan.scope)
+        assertEquals("time=+2m ago", scan.details)
+        assertEquals("COARSE_LOCATION", scan.writableOperation)
+    }
+
+    @Test
+    fun `a controlled operation is at the default while its controller has no record`() {
+        val scan = AppOpDisplayCatalog.build(
+            entries = listOf(AppOpEntry("WIFI_SCAN", "ignore", null, false)),
+            query = "",
+            labelResolver = { "label$it" },
+        ).single { it.operationName == "WIFI_SCAN" }
+
+        assertEquals("default", scan.mode)
+        assertTrue(scan.isImplicitDefault)
+    }
 }

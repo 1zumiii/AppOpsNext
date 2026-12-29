@@ -75,6 +75,8 @@ internal fun AppOpListItem(
     onKeepCurrent: () -> Unit = {},
     temporaryAllow: TemporaryAllow? = null,
     onRevokeTemporaryAllow: () -> Unit = {},
+    /** The mode the platform gives the operation while none is stored, null when unknown. */
+    platformDefault: AppOpMode? = null,
 ) {
     val currentMode = AppOpMode.fromShellValue(item.mode)
     val temporaryModeLabel = if (
@@ -150,7 +152,7 @@ internal fun AppOpListItem(
                         currentMode = currentMode,
                         enabled = editEnabled,
                         onModeSelected = onModeSelected,
-                        modes = AppOpMode.choicesFor(item.operationName, currentMode),
+                        modes = AppOpMode.choicesFor(item.writableOperation, currentMode),
                         displayLabel = temporaryModeLabel,
                     )
                 } else {
@@ -161,9 +163,17 @@ internal fun AppOpListItem(
                     )
                 }
             }
-            if (item.isImplicitDefault) {
+            val hint = when {
+                item.controllingOperation != null -> controlledOperationNote(item.operationName)
+                item.isImplicitDefault -> stringResource(R.string.app_detail_implicit_default_hint)
+                // Written by an earlier version or another tool. Android takes it for a denial.
+                currentMode == AppOpMode.DEFAULT && platformDefault == AppOpMode.ALLOW ->
+                    stringResource(R.string.app_detail_stored_default_hint)
+                else -> null
+            }
+            if (hint != null) {
                 Text(
-                    text = stringResource(R.string.app_detail_implicit_default_hint),
+                    text = hint,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -343,6 +353,8 @@ internal fun ModeChangeDialog(
                             state.request.operationName,
                         ),
                     )
+                    state.request.controlledOperation?.let { ControlledOperationWarning(it) }
+                    state.request.alsoRestricts?.let { CompanionRestrictionWarning(state.request.operationName, it) }
                     if (showPackageName) {
                         Text(
                             text = stringResource(
@@ -662,7 +674,9 @@ private fun ModeChangeFailureDialog(
                         ),
                     ),
                 )
-                if (temporaryMismatch) {
+                if (state.result.phase == AppOpModeChangePhase.COVERED_BY_SHARED_UID) {
+                    Text(text = stringResource(R.string.app_op_covered_by_shared_uid_hint))
+                } else if (temporaryMismatch) {
                     Text(
                         text = stringResource(
                             R.string.temporary_allow_verify_mismatch,
@@ -841,6 +855,9 @@ private fun modeChangePhaseLabel(phase: AppOpModeChangePhase): String =
             AppOpModeChangePhase.CHECK_ORIGINAL ->
                 R.string.app_detail_mode_phase_check_original
 
+            AppOpModeChangePhase.COVERED_BY_SHARED_UID ->
+                R.string.app_detail_mode_phase_check_uid
+
             AppOpModeChangePhase.APPLY_REQUESTED ->
                 R.string.app_detail_mode_phase_apply
 
@@ -854,6 +871,37 @@ private fun modeChangePhaseLabel(phase: AppOpModeChangePhase): String =
                 R.string.app_detail_mode_phase_verify_restored
         },
     )
+
+/** Says where the mode of [operationName] comes from and what a change of it writes. */
+@Composable
+internal fun controlledOperationNote(operationName: String): String = stringResource(
+    R.string.app_op_controlled_note,
+    appOpDisplayLabel(AppOpRuntimePermissionCatalog.writableOperation(operationName)),
+)
+
+/** Names the operation a confirmed change of [operationName] writes, and its reach. */
+@Composable
+internal fun ControlledOperationWarning(operationName: String) {
+    Text(
+        text = stringResource(
+            R.string.app_op_controlled_confirm,
+            appOpDisplayLabel(operationName),
+            appOpDisplayLabel(AppOpRuntimePermissionCatalog.writableOperation(operationName)),
+        ),
+    )
+}
+
+/** Says that restricting [operationName] takes [companion] along, and that undoing it does not. */
+@Composable
+internal fun CompanionRestrictionWarning(operationName: String, companion: String) {
+    Text(
+        text = stringResource(
+            R.string.app_op_companion_confirm,
+            appOpDisplayLabel(operationName),
+            appOpDisplayLabel(companion),
+        ),
+    )
+}
 
 @Composable
 private fun restorationStatusLabel(

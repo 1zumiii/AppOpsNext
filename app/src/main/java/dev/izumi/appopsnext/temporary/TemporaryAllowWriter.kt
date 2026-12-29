@@ -13,13 +13,18 @@ internal class TemporaryAllowWriter(
     packagesForUid: (Int) -> List<String>,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val adaptiveScope = AdaptiveScopeModeChangeExecutor(packagesForUid = packagesForUid)
+    private val adaptiveScope = AdaptiveScopeModeChangeExecutor(
+        liftsPackageMode = false,
+        packagesForUid = packagesForUid,
+    )
 
     suspend fun allow(
         target: GuardWriteTarget,
         preferredScope: AppOpScope,
         shownOriginal: AppOpMode,
         readMode: suspend (AppOpScope) -> AppOpMode?,
+        /** Whether the package mode allows access once no UID mode covers it. */
+        packageAllows: suspend () -> Boolean,
         stage: suspend (TemporaryAllow) -> Boolean,
         clear: suspend (TemporaryAllow) -> Unit,
         save: suspend (TemporaryAllow) -> Unit,
@@ -46,7 +51,7 @@ internal class TemporaryAllowWriter(
             // Android can fold a UID Allow into the absence of a UID override.
             // Journal both possible readbacks until the write has been verified.
             val acceptUidDefault = scope == AppOpScope.UID && originalInScope != AppOpMode.DEFAULT &&
-                readMode(AppOpScope.PACKAGE) == AppOpMode.ALLOW
+                packageAllows()
             val entry = TemporaryAllow(
                 target, scope, originalInScope, openBy, displayedOriginalMode = shownOriginal,
                 awaitingUidReadback = acceptUidDefault,

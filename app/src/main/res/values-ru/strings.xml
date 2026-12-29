@@ -157,6 +157,7 @@
     <string name="app_detail_mode_observed">Считанное системой значение: %1$s</string>
     <string name="app_detail_mode_phase_read_original">Чтение исходного значения</string>
     <string name="app_detail_mode_phase_check_original">Проверка неизменности исходного значения</string>
+    <string name="app_detail_mode_phase_check_uid">Проверка настройки уровня UID</string>
     <string name="app_detail_mode_phase_apply">Запись нового значения</string>
     <string name="app_detail_mode_phase_verify">Проверка нового значения</string>
     <string name="app_detail_mode_phase_restore">Восстановление исходного значения</string>
@@ -169,6 +170,11 @@
     <string name="app_op_mode_deny">Запретить</string>
     <string name="app_op_mode_default">По умолчанию</string>
     <string name="app_detail_implicit_default_hint">Явный режим AppOps не задан. Системное значение по умолчанию всё ещё может разрешать доступ.</string>
+    <string name="app_detail_stored_default_hint">Сохранена запись «По умолчанию», которая может блокировать эту операцию. Чтобы удалить её, выберите «Разрешить».</string>
+    <string name="app_op_controlled_note">Этой операцией управляет «%1$s». При изменении меняется режим «%1$s».</string>
+    <string name="app_op_controlled_confirm">Операцией «%1$s» управляет «%2$s». Будет изменён режим «%2$s», а вместе с ним и все остальные операции, которыми она управляет.</string>
+    <string name="app_op_companion_confirm">В этой системе «%1$s» нельзя ограничить, пока доступно «%2$s». Операция «%2$s» также будет ограничена, восстанавливать её нужно отдельно.</string>
+    <string name="app_op_covered_by_shared_uid_hint">Приложение использует общий UID с другими приложениями, и настройка уровня UID имеет приоритет над этим изменением. Измените её в сведениях о приложении. Это затронет все приложения с этим UID.</string>
     <string name="app_op_change_modified">Изменено в AppOpsNext</string>
     <string name="app_op_change_elsewhere">В последний раз AppOpsNext установил «%1$s». Текущая настройка отличается.</string>
     <string name="app_op_change_elsewhere_unknown">В последний раз AppOpsNext установил «%1$s». Текущий режим не распознан.</string>
@@ -348,7 +354,7 @@
     <string name="templates_custom_empty">Создайте шаблон, чтобы повторно применять одинаковые правила к разным приложениям.</string>
     <string name="template_create">Создать</string>
     <string name="template_new_app_policy_title">Правила для новых приложений</string>
-    <string name="template_new_app_policy_description">Автоматически применяет базовые настройки приватности. Этот шаблон нельзя удалить. Для автоматического применения должен быть доступен привилегированный сервис. При включённом «Применять сразу после установки» правила срабатывают без открытия AppOpsNext. Периодическая фоновая проверка обрабатывает пропущенные приложения. Если разрешены уведомления, отправляется краткое уведомление о результате.</string>
+    <string name="template_new_app_policy_description">Автоматически применяет базовые настройки приватности. Этот шаблон нельзя удалить. Для автоматического применения должен быть доступен привилегированный сервис. При включённом «Применять сразу после установки» правила срабатывают без открытия AppOpsNext. Периодическая фоновая проверка обрабатывает пропущенные приложения. Если разрешены уведомления, отправляется краткое уведомление о результате. Разрешения, которых у приложения ещё нет, нельзя ограничить заранее. После их выдачи примените правила снова.</string>
     <string name="template_new_app_auto_apply">Автоматически применять к новым приложениям</string>
     <string name="template_preview_more">%1$s +%2$d</string>
     <string name="template_preview_count_only">+%1$d</string>
@@ -365,6 +371,7 @@
     <string name="new_app_policy_notification_channel">Правила для новых приложений</string>
     <string name="new_app_policy_notification_title">Обработано новое приложение: %1$s</string>
     <string name="new_app_policy_notification_result">Правила разрешений: %1$d успешно, %2$d с ошибкой</string>
+    <string name="new_app_policy_notification_result_ungranted">Правила разрешений: %1$d успешно, %2$d с ошибкой. Ещё не выдано: %3$d, после выдачи ограничение не действует.</string>
     <string name="template_create_title">Новый шаблон разрешений</string>
     <string name="template_name">Название шаблона</string>
     <string name="templates_empty">Шаблонов разрешений пока нет</string>
@@ -396,6 +403,9 @@
     <string name="batch_result_failed_phase">Сбой на этапе: %1$s</string>
     <string name="batch_result_success">Успешно</string>
     <string name="batch_result_failure">Ошибка</string>
+    <string name="batch_result_ungranted">Не выдано</string>
+    <string name="batch_result_ungranted_detail">У приложения ещё нет этого разрешения. После его выдачи ограничение перестанет действовать, и его нужно будет применить снова.</string>
+    <string name="batch_result_ungranted_summary">Ещё не выдано разрешений: %1$d. После выдачи ограничение перестанет действовать.</string>
     <string name="batch_choose_template">Выберите шаблон разрешений</string>
     <string name="batch_no_templates">Нет доступных шаблонов. Сначала создайте шаблон на вкладке «Шаблоны».</string>
     <string name="batch_action">Пакетно</string>
@@ -630,6 +640,7 @@
     <string name="monitor_operations_hint">Выберите разрешения для отслеживания у этого приложения.</string>
     <string name="monitor_needs_targets">Выберите хотя бы одно приложение и разрешение перед включением.</string>
     <string name="list_separator">", "</string>
+    <string name="monitor_skipped_operations">Не отслеживаются, так как устройство их не распознаёт: %1$s</string>
     <string name="monitor_partial_watch">Зарегистрировано частично: %1$s недоступно на этом устройстве.</string>
     <string name="monitor_watch_active">активное обращение</string>
     <string name="monitor_watch_noted">разовое обращение</string>

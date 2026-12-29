@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.monitor
 
+import android.os.Build
 import dev.izumi.appopsnext.appops.binder.DeviceOp
 import dev.izumi.appopsnext.appops.model.AppOpNames
 
@@ -9,12 +10,13 @@ import dev.izumi.appopsnext.appops.model.AppOpNames
  *
  * The watch interfaces take codes rather than names, so this table is the bridge
  * to the shell names used everywhere else. The list is append-only upstream
- * because the codes are persisted, and it was identical in API 35 and 36.
+ * because the codes are persisted. API 36 added the codes from 149 on, which
+ * an older system refuses to watch, so they are listed there only.
  * Code 96 is a deprecated operation without a public name, so it has no row.
  * The registry check compares the selected names with the registered set.
  */
 internal object AppOpCodes {
-    private val codeToName: Map<Int, String> = mapOf(
+    private val throughAndroid15: Map<Int, String> = mapOf(
         0 to "android:coarse_location",
         1 to "android:fine_location",
         2 to "android:gps",
@@ -165,6 +167,28 @@ internal object AppOpCodes {
         148 to "android:receive_sensitive_notifications",
     )
 
+    private val sinceAndroid16: Map<Int, String> = mapOf(
+        149 to "android:read_heart_rate",
+        150 to "android:read_skin_temperature",
+        151 to "android:ranging",
+        152 to "android:read_oxygen_saturation",
+        153 to "android:write_system_preferences",
+        154 to "android:control_audio",
+        155 to "android:control_audio_partial",
+        156 to "android:eye_tracking_coarse",
+        157 to "android:eye_tracking_fine",
+        158 to "android:face_tracking",
+        159 to "android:hand_tracking",
+        160 to "android:head_tracking",
+        161 to "android:scene_understanding_coarse",
+        162 to "android:scene_understanding_fine",
+    )
+
+    internal fun builtInFor(apiLevel: Int): Map<Int, String> =
+        if (apiLevel >= Build.VERSION_CODES.BAKLAVA) throughAndroid15 + sinceAndroid16 else throughAndroid15
+
+    private val codeToName: Map<Int, String> = builtInFor(Build.VERSION.SDK_INT)
+
     /** Code to `android:` name, for comparing against the platform's own table. */
     val builtIn: Map<Int, String> get() = codeToName
 
@@ -189,7 +213,9 @@ internal object AppOpCodes {
         val shellName = AppOpNames.shellName(operationName)
         deviceTable?.values?.firstOrNull { it.publicName == stableName || it.shellName == shellName }
             ?.let { return it.code }
-        return nameToCode[stableName]
+        // The platform's table ends where its codes do, and a watch on one past it is refused whole.
+        val lastCode = deviceTable?.keys?.maxOrNull()
+        return nameToCode[stableName]?.takeIf { lastCode == null || it <= lastCode }
     }
 
     fun nameOf(code: Int): String? = deviceTable?.get(code)?.publicName ?: codeToName[code]

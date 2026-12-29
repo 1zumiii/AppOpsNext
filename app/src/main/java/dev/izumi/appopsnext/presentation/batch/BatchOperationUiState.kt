@@ -12,6 +12,10 @@ data class BatchOperationRequest(
     val previewTargets: List<BatchOperationTarget> = targets,
     /** Whether the confirmation offers to guard what the batch sets, which needs the guard to be on. */
     val offerGuard: Boolean = false,
+    /** Selected operations whose controller is written instead. */
+    val controlledOperations: List<String> = emptyList(),
+    /** Operations whose restriction includes another one the user did not choose. */
+    val restrictedAlong: List<String> = emptyList(),
 )
 
 sealed interface BatchOperationUiState {

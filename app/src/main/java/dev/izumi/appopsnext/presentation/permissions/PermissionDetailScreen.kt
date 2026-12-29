@@ -3,6 +3,8 @@ package dev.izumi.appopsnext.presentation.permissions
 import dev.izumi.appopsnext.presentation.components.EmptyStateIcons
 import dev.izumi.appopsnext.presentation.components.EmptyStateContent
 import dev.izumi.appopsnext.presentation.components.topFadingEdge
+import dev.izumi.appopsnext.AppOpsNextApplication
+import dev.izumi.appopsnext.appops.AppOpRuntimePermissionCatalog
 import dev.izumi.appopsnext.appops.changes.AppOpChangeRecord
 import dev.izumi.appopsnext.appops.changes.AppOpChangeRecords
 import dev.izumi.appopsnext.appops.changes.AppOpChangeStatus
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,7 @@ import dev.izumi.appopsnext.apps.model.InstalledApp
 import dev.izumi.appopsnext.batch.model.BatchOperationTarget
 import dev.izumi.appopsnext.presentation.app_detail.AppOpModeChangeUiState
 import dev.izumi.appopsnext.presentation.app_detail.EditableModeMenu
+import dev.izumi.appopsnext.presentation.app_detail.controlledOperationNote
 import dev.izumi.appopsnext.presentation.app_detail.modeLabel
 import dev.izumi.appopsnext.presentation.app_list.AppListUiState
 import dev.izumi.appopsnext.presentation.batch.BatchOperationUiState
@@ -88,6 +92,8 @@ fun PermissionDetailScreen(
     onAppSelected: (InstalledApp) -> Unit,
 ) {
     val operation = uiState.operation ?: return
+    // Modes, records and changes belong to the operation that controls this one, if any.
+    val writtenOperation = AppOpRuntimePermissionCatalog.writableOperation(operation)
     val title = permissionLabel(operation)
     val favorites = rememberFavoriteOperations()
     var search by rememberSaveable(operation) { mutableStateOf("") }
@@ -118,6 +124,10 @@ fun PermissionDetailScreen(
     }
     val canEdit = !busy && !uiState.loading && !uiState.failed &&
         !appListState.isLoading && !appListState.loadFailed && uiState.states != null
+    val structuredReads = (LocalContext.current.applicationContext as AppOpsNextApplication).structuredAppOpsReads
+    val platformDefault = remember(operation, uiState.states != null) {
+        if (uiState.states == null) null else structuredReads.defaultMode(writtenOperation)
+    }
     val changes = appListState.changes
     val changesByPackage = remember(changes) { AppOpChangeRecords.byPackage(changes) }
     val userIdOf = { app: InstalledApp -> app.userId ?: appListState.currentUserId }
@@ -130,7 +140,7 @@ fun PermissionDetailScreen(
             userId = userIdOf(app),
             packageName = app.packageName,
             firstInstallTimeMillis = app.firstInstallTimeMillis,
-            operationName = operation,
+            operationName = writtenOperation,
         )
     }
     // The shared list keeps the apps changed in any permission. Here only this one counts.
@@ -248,8 +258,16 @@ fun PermissionDetailScreen(
                 label = stringResource(R.string.app_list_search_label),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
+            if (writtenOperation != operation) {
+                Text(
+                    text = controlledOperationNote(operation),
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             ModeFilters(
-                modes = AppOpMode.choicesFor(operation),
+                modes = AppOpMode.choicesFor(writtenOperation),
                 selectedMode = filter,
                 onModeSelected = { filter = it },
             )
@@ -312,7 +330,7 @@ fun PermissionDetailScreen(
                             val effective = uiState.states.effective(app.uid, app.packageName)
                             PermissionAppListItem(
                                 app = app,
-                                operation = operation,
+                                operation = writtenOperation,
                                 state = effective,
                                 status = PermissionRowStatus.pick(
                                     app = app,
@@ -322,7 +340,8 @@ fun PermissionDetailScreen(
                                         records = packageChangesOf(app),
                                         app = app,
                                         userId = userIdOf(app),
-                                        operation = operation,
+                                        operation = writtenOperation,
+                                        platformDefault = platformDefault,
                                     ),
                                     mode = effective.mode,
                                     runtimeGranted = uiState.runtimeGrants[app.packageName],
@@ -403,9 +422,11 @@ private fun OpStates.changeStatus(
     app: InstalledApp,
     userId: Int,
     operation: String,
+    platformDefault: AppOpMode?,
 ): AppOpChangeStatus? = AppOpChangeRecords.status(
     packageRecords = AppOpChangeRecords.forPackage(
         records, userId, app.packageName, app.firstInstallTimeMillis,
     ),
     operationName = operation,
-) { scope -> modeAt(app.uid, app.packageName, scope) }
+    platformDefault = platformDefault,
+) { scope -> modeAt(app.uid, app.packageName, scope, platformDefault) }

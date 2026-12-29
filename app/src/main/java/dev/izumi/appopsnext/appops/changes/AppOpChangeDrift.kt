@@ -1,5 +1,7 @@
 package dev.izumi.appopsnext.appops.changes
 
+import dev.izumi.appopsnext.appops.SystemDefaultMode
+import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.parser.OpStates
 import dev.izumi.appopsnext.apps.model.InstalledApp
 
@@ -45,6 +47,7 @@ object AppOpChangeDrifts {
         records: List<AppOpChangeRecord>,
         appsByUser: Map<Int, Map<String, InstalledApp>>,
         states: Map<AppOpChangeRead, OpStates>,
+        platformDefaultOf: (String) -> AppOpMode? = { null },
     ): List<AppOpChangeDrift> =
         current(records, appsByUser)
             .groupBy({ (app, record) -> app to AppOpChangeRead(record.userId, record.stableOperationName) }) {
@@ -53,10 +56,12 @@ object AppOpChangeDrifts {
             .mapNotNull { (key, settingRecords) ->
                 val (app, read) = key
                 val opStates = states[read] ?: return@mapNotNull null
+                val platformDefault = platformDefaultOf(read.stableOperationName)
                 val status = AppOpChangeRecords.status(
                     packageRecords = settingRecords,
                     operationName = read.stableOperationName,
-                ) { scope -> opStates.modeAt(app.uid, app.packageName, scope) }
+                    platformDefault = platformDefault,
+                ) { scope -> opStates.modeAt(app.uid, app.packageName, scope, platformDefault) }
                 (status as? AppOpChangeStatus.ChangedElsewhere)?.let { AppOpChangeDrift(app, it) }
             }
             .sortedByDescending { it.status.record.timeMillis }
@@ -70,12 +75,15 @@ object AppOpChangeDrifts {
         records: List<AppOpChangeRecord>,
         appsByUser: Map<Int, Map<String, InstalledApp>>,
         states: Map<AppOpChangeRead, OpStates>,
+        platformDefaultOf: (String) -> AppOpMode? = { null },
     ): List<AppOpChangeRecord> =
         current(records, appsByUser).mapNotNull { (app, record) ->
             if (record.changedElsewhere) return@mapNotNull null
             val opStates = states[AppOpChangeRead(record.userId, record.stableOperationName)]
                 ?: return@mapNotNull null
-            record.takeIf { opStates.modeAt(app.uid, app.packageName, it.scope) != it.recordedMode }
+            val platformDefault = platformDefaultOf(record.stableOperationName)
+            val current = opStates.modeAt(app.uid, app.packageName, record.scope, platformDefault)
+            record.takeIf { !SystemDefaultMode.stillHolds(it.recordedMode, current, platformDefault) }
         }
 
     private fun current(

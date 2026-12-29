@@ -23,6 +23,7 @@ class NewAppPolicyNotifier(
         appLabel: String,
         successCount: Int,
         failureCount: Int,
+        awaitingGrantCount: Int,
         pendingCount: Int,
     ) {
         if (
@@ -55,11 +56,20 @@ class NewAppPolicyNotifier(
                 ),
             )
             .setContentText(
-                context.getString(
-                    R.string.new_app_policy_notification_result,
-                    successCount,
-                    failureCount,
-                ),
+                if (awaitingGrantCount > 0) {
+                    context.getString(
+                        R.string.new_app_policy_notification_result_ungranted,
+                        successCount,
+                        failureCount,
+                        awaitingGrantCount,
+                    )
+                } else {
+                    context.getString(
+                        R.string.new_app_policy_notification_result,
+                        successCount,
+                        failureCount,
+                    )
+                },
             )
             .setContentIntent(openAppIntent)
             .setCategory(Notification.CATEGORY_STATUS)

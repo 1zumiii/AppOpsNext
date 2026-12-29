@@ -214,7 +214,7 @@ class AdaptiveScopeModeChangeExecutorTest {
     }
 
     @Test
-    fun `template writes blocked in both scopes retry through the permission flag`() = runBlocking {
+    fun `a blocked write under a uid mode retries through the permission flag`() = runBlocking {
         val scopes = mutableListOf<AppOpScope>()
         val flagPermissions = mutableListOf<String>()
         val executor = executorFor("example.app")
@@ -234,11 +234,32 @@ class AdaptiveScopeModeChangeExecutorTest {
             rejected()
         }
 
-        assertEquals(listOf(AppOpScope.PACKAGE, AppOpScope.UID), scopes)
+        assertEquals(listOf(AppOpScope.UID), scopes)
         assertEquals(listOf("android.permission.CAMERA"), flagPermissions)
         assertTrue(outcome.result is AppOpModeChangeResult.Success)
         assertEquals(AppOpScope.UID, outcome.appliedScope)
         assertTrue(outcome.permissionFlagApplied)
+    }
+
+    @Test
+    fun `a permission restriction tries the uid first and the package after a rejection`() = runBlocking {
+        val scopes = mutableListOf<AppOpScope>()
+
+        val outcome = executorFor("example.app").execute(
+            packageName = "example.app",
+            uid = 10_123,
+            preferredScope = AppOpScope.PACKAGE,
+            requestedMode = AppOpMode.IGNORE,
+            readMode = { AppOpMode.DEFAULT },
+            revokedCompatRetry = RevokedCompatRetry("android:read_contacts") { error("no flag is needed") },
+        ) { scope ->
+            scopes += scope
+            if (scope == AppOpScope.UID) rejected() else success()
+        }
+
+        assertEquals(listOf(AppOpScope.UID, AppOpScope.PACKAGE), scopes)
+        assertEquals(AppOpScope.PACKAGE, outcome.appliedScope)
+        assertTrue(outcome.result is AppOpModeChangeResult.Success)
     }
 
     @Test
@@ -256,12 +277,15 @@ class AdaptiveScopeModeChangeExecutorTest {
             revokedCompatRetry = RevokedCompatRetry("android:camera") {
                 error("flag must not be used")
             },
-        ) { rejected() }
+        ) { error("a covered package write must not run") }
 
         assertTrue(outcome.result is AppOpModeChangeResult.Failure)
         assertEquals(AppOpScope.PACKAGE, outcome.appliedScope)
         assertFalse(outcome.permissionFlagApplied)
-        assertTrue(outcome.restrictionBlocked)
+        assertEquals(
+            AppOpModeChangePhase.COVERED_BY_SHARED_UID,
+            (outcome.result as AppOpModeChangeResult.Failure).phase,
+        )
     }
 
     @Test

@@ -65,6 +65,7 @@ import dev.izumi.appopsnext.R
 import dev.izumi.appopsnext.appops.changes.AppOpChangeRecords
 import dev.izumi.appopsnext.appops.changes.AppOpChangeStatus
 import dev.izumi.appopsnext.appops.RuntimePermissionAppOpsMapping
+import dev.izumi.appopsnext.appops.SystemDefaultMode
 import dev.izumi.appopsnext.appops.model.AppOpEntry
 import dev.izumi.appopsnext.appops.model.AppOpNames
 import androidx.compose.runtime.rememberCoroutineScope
@@ -475,14 +476,22 @@ private fun DetailContent(
             )
         }
     }
+    // The platform's table is read once per process, by then usually for the first connection.
+    val platformDefaults = remember(snapshot != null) {
+        if (snapshot == null) emptyMap() else application.structuredAppOpsReads.detailDefaultModes
+    }
     // The modes on screen trail a write of this app for a moment, so a setting
     // that looks changed elsewhere here is not flagged from here. The monitor
     // reads it again between writes and flags it in the log if it still is.
-    val seenChangedElsewhere = remember(packageChanges, entries) {
+    val seenChangedElsewhere = remember(packageChanges, entries, platformDefaults) {
         val shown = entries.mapTo(HashSet()) { AppOpNames.stableName(it.name) }
         packageChanges.filter {
             !it.changedElsewhere && it.stableOperationName in shown &&
-                entries.modeAt(it.stableOperationName, it.scope) != it.recordedMode
+                !SystemDefaultMode.stillHolds(
+                    it.recordedMode,
+                    entries.modeAt(it.stableOperationName, it.scope, platformDefaults),
+                    platformDefaults[AppOpNames.shellName(it.stableOperationName)],
+                )
         }
     }
     LaunchedEffect(seenChangedElsewhere) {
@@ -558,10 +567,12 @@ private fun DetailContent(
     }
     val favorites = rememberFavoriteOperations()
     val statusOf = { item: AppOpDisplayItem ->
-        if (showingCachedRows) null else AppOpChangeRecords.status(
+        // A change of a controlled operation is on record, and shown, at its controller.
+        if (showingCachedRows || item.controllingOperation != null) null else AppOpChangeRecords.status(
             packageRecords = packageChanges,
             operationName = item.operationName,
-        ) { scope -> entries.modeAt(item.operationName, scope) }
+            platformDefault = platformDefaults[AppOpNames.shellName(item.operationName)],
+        ) { scope -> entries.modeAt(item.operationName, scope, platformDefaults) }
     }
     // Searching shows plain matches. Otherwise settings changed outside AppOpsNext
     // come first, as they need an answer, then frequently used operations.
@@ -577,7 +588,7 @@ private fun DetailContent(
         }
     }
     val operationRow: @Composable (AppOpDisplayItem) -> Unit = { item ->
-        val temporaryAllow = appTemporaryAllows[AppOpNames.stableName(item.operationName)].takeUnless { showingCachedRows }
+        val temporaryAllow = appTemporaryAllows[AppOpNames.stableName(item.writableOperation)].takeUnless { showingCachedRows }
         FavoriteOperationRow(
             operationName = item.operationName,
             state = favorites,
@@ -610,6 +621,7 @@ private fun DetailContent(
                     )
                 },
                 changeStatus = statusOf(item),
+                platformDefault = platformDefaults[AppOpNames.shellName(item.operationName)],
                 temporaryAllow = temporaryAllow,
                 onRevokeTemporaryAllow = {
                     if (temporaryAllow != null) temporaryAllowController.revoke(temporaryAllow)
@@ -881,11 +893,15 @@ private fun BatchPermissionControls(
     }
 }
 
-/** The mode stored at [scope], [AppOpMode.DEFAULT] where none is, null where it has no known name. */
-private fun List<AppOpEntry>.modeAt(operationName: String, scope: AppOpScope): AppOpMode? {
+/** The mode stored at [scope], the platform's mode where none is, null where it has no known name. */
+private fun List<AppOpEntry>.modeAt(
+    operationName: String,
+    scope: AppOpScope,
+    platformDefaults: Map<String, AppOpMode>,
+): AppOpMode? {
     val shellName = AppOpNames.shellName(operationName)
     val entry = firstOrNull { it.scope == scope && AppOpNames.shellName(it.name) == shellName }
-        ?: return AppOpMode.DEFAULT
+        ?: return platformDefaults[shellName] ?: AppOpMode.DEFAULT
     return AppOpMode.fromShellValue(entry.mode)
 }
 
@@ -1047,7 +1063,7 @@ private fun AppDetailUiState.appOrNull(): InstalledApp? =
 
 private fun AppOpModeChangeRequest.matches(item: AppOpDisplayItem): Boolean =
     scope == item.scope &&
-        operationName.equals(item.operationName, ignoreCase = true)
+        operationName.equals(item.writableOperation, ignoreCase = true)
 
 private val DetailContentPadding = PaddingValues(
     start = 20.dp,

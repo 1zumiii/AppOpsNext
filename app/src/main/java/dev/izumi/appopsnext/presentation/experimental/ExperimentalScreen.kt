@@ -333,6 +333,17 @@ private fun MonitorFeature(
             }
         }
         MonitorStatusText(uiState)
+        uiState.status?.skippedOperations?.takeIf { it.isNotEmpty() }?.let { skipped ->
+            Text(
+                text = stringResource(
+                    R.string.monitor_skipped_operations,
+                    skipped.map { appOpDisplayLabel(it) }.joinToString(stringResource(R.string.list_separator)),
+                ),
+                modifier = Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         uiState.status?.vendorOps?.takeIf { it.isNotEmpty() }?.let { VendorWatchText(it) }
         if (!uiState.monitorEnabled && !uiState.monitorBusy &&
             uiState.selfCheckResult is MonitorSelfCheckResult.Unconfirmed

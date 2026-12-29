@@ -48,6 +48,7 @@ class StructuredAppOpsReads internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
     private val defaultModeOf: (Int) -> Int? = PlatformOpNames::defaultMode,
     private val permissionOf: (Int) -> String? = PlatformOpNames::permission,
+    private val switchCodeOf: (Int) -> Int? = PlatformOpNames::switchCode,
 ) {
     constructor(
         packageManager: PackageManager,
@@ -97,6 +98,15 @@ class StructuredAppOpsReads internal constructor(
             ?.let(AppOpMode::fromShellValue)
     }
 
+    /**
+     * The operation whose mode decides [operationName], itself for most. Null
+     * when the platform's table cannot be read or lacks the operation.
+     */
+    fun controllingOperation(operationName: String): String? {
+        val code = codeByName?.get(AppOpNames.shellName(operationName)) ?: return null
+        return switchCodeOf(code)?.let { nameByCode?.get(it) }
+    }
+
     /** Resolve platform defaults once, on demand, for filtering the detail list. */
     internal val detailDefaultModes: Map<String, AppOpMode> by lazy {
         buildMap {
@@ -143,7 +153,17 @@ class StructuredAppOpsReads internal constructor(
         userId: Int? = null,
         uid: Int? = null,
         force: Boolean = false,
-    ): AppOpMode? = attempt(AppOpsReadCapability.PACKAGE_OPS, force) {
+    ): AppOpMode? = storedMode(packageName, operationName, scope, userId, uid, force)?.mode
+
+    /** As [mode], telling an absent record from a stored `MODE_DEFAULT`. */
+    suspend fun storedMode(
+        packageName: String,
+        operationName: String,
+        scope: AppOpScope,
+        userId: Int? = null,
+        uid: Int? = null,
+        force: Boolean = false,
+    ): StoredAppOpMode? = attempt(AppOpsReadCapability.PACKAGE_OPS, force) {
         val appUid = uid ?: uidFor(packageName, userId)
             ?: throw UnknownTarget("Unknown package $packageName")
         val code = codeOf(operationName)
@@ -154,7 +174,7 @@ class StructuredAppOpsReads internal constructor(
                 AppOpScope.PACKAGE -> opsForPackage(appUid, packageName, ops)
             }
         }
-        StructuredOpsMapper.mode(records, code) ?: error("Unknown mode for $operationName")
+        StructuredOpsMapper.storedMode(records, code) ?: error("Unknown mode for $operationName")
     }
 
     /** UID modes are per UID calls, so [uids] should be the apps the caller shows. */

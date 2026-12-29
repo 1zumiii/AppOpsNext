@@ -233,7 +233,7 @@ class DiagnosticsViewModel(
     }
 
     override fun onCleared() {
-        privilegedServiceClient.disconnect()
+        getApplication<AppOpsNextApplication>().releaseBackendWhenIdle()
         shizukuController.stop()
         super.onCleared()
     }

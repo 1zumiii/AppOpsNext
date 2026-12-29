@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.appops.changes
 
+import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpNames
 import dev.izumi.appopsnext.appops.parser.OpStates
 import dev.izumi.appopsnext.apps.model.InstalledApp
@@ -47,6 +48,8 @@ class AppOpChangeDriftMonitor(
     private val betweenWrites: suspend (action: suspend (sinceLastWriteMillis: Long?) -> Unit) -> Unit =
         { it(null) },
     scope: CoroutineScope,
+    /** The mode the platform gives an operation while none is stored, null when unknown. */
+    private val platformDefaultOf: (String) -> AppOpMode? = { null },
     private val settleMillis: Long = SETTLE_MILLIS,
     private val quietAfterWriteMillis: Long = QUIET_AFTER_WRITE_MILLIS,
 ) {
@@ -87,8 +90,8 @@ class AppOpChangeDriftMonitor(
             attempt { loadApps(userId) }?.let { apps -> userId to apps.associateBy(InstalledApp::packageName) }
         }.toMap()
         val states = read(records, appsByUser)
-        mutableDrifts.value = AppOpChangeDrifts.find(records, appsByUser, states)
-        val candidates = AppOpChangeDrifts.newlyChanged(records, appsByUser, states)
+        mutableDrifts.value = AppOpChangeDrifts.find(records, appsByUser, states, platformDefaultOf)
+        val candidates = AppOpChangeDrifts.newlyChanged(records, appsByUser, states, platformDefaultOf)
         if (candidates.isEmpty()) return
         // A write of this app sets the mode before its record reaches the log,
         // and a failed write puts the old mode back. Read again once no write
@@ -108,7 +111,7 @@ class AppOpChangeDriftMonitor(
                     return@betweenWrites
                 }
                 val confirmed = AppOpChangeDrifts.newlyChanged(
-                    candidates, appsByUser, read(candidates, appsByUser),
+                    candidates, appsByUser, read(candidates, appsByUser), platformDefaultOf,
                 )
                 if (confirmed.isNotEmpty()) markChangedElsewhere(confirmed)
             }

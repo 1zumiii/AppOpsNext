@@ -41,6 +41,11 @@ ADB read returned `RUN_IN_BACKGROUND: ignore`, and a second confirmed edit
 restored `ignore -> default`. The final independent read returned
 `RUN_IN_BACKGROUND: default`.
 
+That last value is a stored `MODE_DEFAULT`, not the original absence of a
+record. For an operation that is allowed by default, AOSP 13 to 16 treats it as
+a restriction. AppOpsNext up to 1.8.1 left such records behind. Later versions
+write the platform's own mode, which removes the record.
+
 Camera, microphone, and location must be evaluated with both
 runtime-permission state and UID/package AppOps state.
 
@@ -115,3 +120,9 @@ On the ASUS reference device, `cmd package set-permission-flags --user 0
 dev.izumi.appopsprobe android.permission.CAMERA revoked-compat`, run as the
 shell user, changed the UID mode from `foreground` to `ignore` while the
 permission stayed granted. Clearing the flag restored `foreground`.
+
+On an Android 16 emulator (`BE2A.250530.026.D1`), approximate location stayed at
+`foreground` with `REVOKED_COMPAT` on `ACCESS_COARSE_LOCATION` alone, as long as
+`ACCESS_FINE_LOCATION` was granted without the flag. With the flag on both, or
+with the precise permission revoked, it read `ignore`. The flag on the precise
+permission alone left approximate location at `foreground`.

@@ -123,6 +123,15 @@ internal object MonitorOpCodes {
             (standard.contentHashCode() * 31 + vendor.contentHashCode()) * 31 + unknown.hashCode()
     }
 
+    /**
+     * The targets a session can watch, without the operations in [unknown] and
+     * the packages that have no other.
+     */
+    fun watchable(targets: List<MonitorTarget>, unknown: Collection<String>): List<MonitorTarget> =
+        if (unknown.isEmpty()) targets else targets
+            .map { it.copy(operationNames = it.operationNames - unknown.toSet()) }
+            .filter { it.operationNames.isNotEmpty() }
+
     fun split(
         operationNames: Collection<String>,
         vendorCodes: Set<Int>? = VendorMonitorOps.codes.value,

@@ -13,7 +13,11 @@ data class BatchOperationTarget(
     val requestedMode: AppOpMode,
     /** Null for the user this app runs in. */
     val userId: Int? = null,
-)
+) {
+    /** Tells the changes of one batch apart, which can reach the same app in several users. */
+    val key: String
+        get() = "$userId:$packageName:$stableOperationName:${preferredScope.name}"
+}
 
 data class BatchOperationItemResult(
     val target: BatchOperationTarget,
@@ -31,4 +35,10 @@ data class BatchOperationReport(
 
     val failureCount: Int
         get() = results.size - successCount
+
+    /** The successes that end once the user grants the permission. */
+    val awaitingGrantCount: Int
+        get() = results.count {
+            (it.result as? AppOpModeChangeResult.Success)?.awaitingGrant == true
+        }
 }

@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import dev.izumi.appopsnext.appops.AdaptiveScopeModeChangeExecutor
 import dev.izumi.appopsnext.appops.AppOpsRepository
 import dev.izumi.appopsnext.appops.changes.AppOpChangeRecord
+import dev.izumi.appopsnext.appops.PendingGrantCheck
 import dev.izumi.appopsnext.appops.RevokedCompatRetry
 import dev.izumi.appopsnext.appops.RevokedCompatWriteMemory
 import dev.izumi.appopsnext.appops.model.AppOpIdentifier
@@ -47,6 +48,7 @@ class NewAppPolicyCoordinator(
     private val privilegedServiceClient: PrivilegedServiceClient,
     private val diagnosticLog: DiagnosticLogRepository,
     private val appOpsRepository: AppOpsRepository,
+    private val pendingGrantCheck: PendingGrantCheck,
     /** The settings a package had in an earlier installation, by package name and install time. */
     private val restorableChanges: suspend (String, Long) -> List<AppOpChangeRecord>,
     writeMemory: RevokedCompatWriteMemory = RevokedCompatWriteMemory(),
@@ -58,10 +60,15 @@ class NewAppPolicyCoordinator(
         NewAppWatcherClient(context, diagnosticLog),
 ) {
     private val workMutex = Mutex()
-    private val adaptiveScopeExecutor = AdaptiveScopeModeChangeExecutor(writeMemory) { uid ->
+    private val adaptiveScopeExecutor = AdaptiveScopeModeChangeExecutor(
+        writeMemory = writeMemory,
+        permissionGrant = appOpsRepository::isRuntimePermissionGranted,
+    ) { uid ->
         context.packageManager.getPackagesForUid(uid)?.toList().orEmpty()
     }
-    private val executor = BatchAppOpsExecutor { target ->
+    private val executor = BatchAppOpsExecutor(
+        connectionLosses = { privilegedServiceClient.lossCount },
+    ) { target ->
         val operation = AppOpIdentifier(
             stableName = target.stableOperationName,
             shellName = AppOpNames.shellName(target.stableOperationName),
@@ -106,7 +113,9 @@ class NewAppPolicyCoordinator(
         } else {
             NewAppRuleLog.appliedEntry(target, outcome)?.let(appliedRules::add)
         }
-        outcome.result
+        pendingGrantCheck.annotate(
+            outcome.result, target.packageName, target.uid, target.stableOperationName,
+        )
     }
 
     /**
@@ -345,6 +354,7 @@ class NewAppPolicyCoordinator(
                     appLabel = app.label,
                     successCount = report.successCount,
                     failureCount = report.failureCount,
+                    awaitingGrantCount = report.awaitingGrantCount,
                     pendingCount = targets.count { target ->
                         results[target.stableOperationName]?.retryable != false
                     },

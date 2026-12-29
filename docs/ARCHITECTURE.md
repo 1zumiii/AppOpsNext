@@ -99,6 +99,16 @@ cannot turn into a command per event. Only `top` counts as on screen, so a
 foreground service is reported. An unanswerable question reports the access: a
 monitor that goes quiet because it could not check something is worse than one
 that says a little too much.
+
+`MonitorRestorer` starts the service again while its switch is on and nothing is
+watching. It is asked when Shizuku or root becomes ready, when the backend
+connects, and when the app comes to the foreground. In root mode the service
+starts with the process and waits for root itself, because a foreground service
+may start from the background only briefly after boot.
+
+An operation the built-in table lacks is looked up in the platform's table, for
+which the session connects the backend first. One that is still unknown is left
+out and named on the monitor page. The other operations are watched as usual.
 Recovery obtains a fresh service reference without Shizuku's permanent helper
 cache, retries at bounded intervals, and stops the service on terminal failure.
 The notification channel is fixed by the session preference; alerting is a
@@ -178,6 +188,44 @@ or system services changing AppOps concurrently.
 A `DEFAULT` request resets the record in the selected scope. Missing/default
 state in the other scope must never short-circuit that reset or turn its failure
 into a reported success.
+
+System default means that no mode is stored. `cmd appops set <PACKAGE> <OP>
+default` does not do that: it stores `MODE_DEFAULT` as a mode of its own, and an
+operation that is allowed by default, such as `READ_CLIPBOARD`, then counts as
+denied. The repository writes the platform's own mode for the operation instead,
+which makes Android drop the record, and treats an absent record and that mode
+as the same setting. Rollbacks to an absent record do the same, and so do the
+comparisons of the change log and the guard. When the platform's table cannot be
+read, the literal `default` is written as a last resort.
+
+A write is a success only if it takes effect:
+
+- Android ignores the package mode while a UID mode is set. A package write then
+  goes to the UID, or fails as `COVERED_BY_SHARED_UID` when other apps share it.
+- Restrictions of runtime-permission operations go to the UID first. Android
+  puts a contradicting package mode back shortly after the write.
+- Other writes to those operations are read until two reads agree. Allow and
+  system default at package scope are read once, since they restrict nothing.
+- Allow is met by Foreground where the permission is granted while in use only,
+  as Android goes no further.
+- A reset at package scope also clears a UID Ignore or Deny, or fails as
+  `COVERED_BY_SHARED_UID`. While the permission is not granted, the restriction
+  is Android's own and stays. The guard resets only the scope of its rule.
+- An operation with a switch op, such as `WIFI_SCAN`, has no mode of its own. A
+  write would change the controlling operation, so it is refused
+  before anything is written. The app details
+  and the permission page show and write the controller instead, and name it in
+  the confirmation. Templates do not: a rule never changes an operation it does
+  not name.
+- Android 16 keeps approximate location available while precise location is.
+  From API 36 on, `CompanionRestriction` restricts precise location first if the
+  app holds its permission, and puts it back if approximate location cannot be
+  restricted. Batches and templates applied by hand add the companion as a
+  change of its own (`CompanionBatchTargets`). The confirmation names it. The
+  guard and automatic new-app work never add it.
+- A restriction of a permission the app does not hold yet is marked
+  `awaitingGrant`, because Android replaces it when the user grants the
+  permission.
 
 Cancellation before the first possible write propagates without modifying
 AppOps. After a possible side effect, the repository retains the queue while
@@ -333,6 +381,18 @@ silently retried. Installation fingerprints and requested mode/scope keep an old
 result from satisfying a different installation or changed rule. Notifications
 open the persisted rule results through the existing batch result dialog. The
 most recent 50 installation reports plus all pending installations are retained.
+
+The connection belongs to the process, not to a screen. When the last screen
+closes it stays while the monitor runs, realtime guarding is on, or a temporary
+allowance is active. Otherwise it is dropped after 15 seconds, between writes, so
+a change that was cut short can still be put back.
+
+A command that finds no connection brings one back first, as long as Shizuku or
+root is still there. This never asks for access. It is limited to three attempts
+in five minutes, since a backend that connects and then fails every command
+would hold each caller for a full timeout. Opening the app or a manual retry
+starts the count again. A batch runs a change once more when the connection was
+lost during it and the original mode is back in place.
 
 ## History refresh lifecycle
 

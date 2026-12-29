@@ -157,6 +157,7 @@
     <string name="app_detail_mode_observed">系统回读值：%1$s</string>
     <string name="app_detail_mode_phase_read_original">读取原值</string>
     <string name="app_detail_mode_phase_check_original">确认原值未变化</string>
+    <string name="app_detail_mode_phase_check_uid">检查 UID 级设置</string>
     <string name="app_detail_mode_phase_apply">写入新值</string>
     <string name="app_detail_mode_phase_verify">验证新值</string>
     <string name="app_detail_mode_phase_restore">恢复原值</string>
@@ -169,6 +170,11 @@
     <string name="app_op_mode_deny">拒绝</string>
     <string name="app_op_mode_default">系统默认</string>
     <string name="app_detail_implicit_default_hint">未保存显式 AppOps 模式，系统默认仍可能允许访问。</string>
+    <string name="app_detail_stored_default_hint">系统中存有一条“系统默认”记录，可能导致此权限被拒绝。改为“允许”可清除这条记录。</string>
+    <string name="app_op_controlled_note">此权限由“%1$s”控制，修改此项即修改“%1$s”。</string>
+    <string name="app_op_controlled_confirm">“%1$s”由“%2$s”控制。应用后将修改“%2$s”，受其控制的其他权限也会随之改变。</string>
+    <string name="app_op_companion_confirm">在此系统上，“%2$s”可用时无法单独限制“%1$s”。应用后将同时限制“%2$s”，之后须分别恢复。</string>
+    <string name="app_op_covered_by_shared_uid_hint">此应用与其他应用共用 UID，UID 级设置优先，本次修改无法生效。可在应用详情中修改，修改会影响共用此 UID 的所有应用。</string>
     <string name="app_op_change_modified">经 AppOpsNext 修改</string>
     <string name="app_op_change_elsewhere">AppOpsNext 上次设为“%1$s”，当前设置与之不一致。</string>
     <string name="app_op_change_elsewhere_unknown">AppOpsNext 上次设为“%1$s”，当前权限模式无法识别。</string>
@@ -346,7 +352,7 @@
     <string name="templates_custom_empty">新建模板后，就能把同一组规则复用到多个应用。</string>
     <string name="template_create">新建</string>
     <string name="template_new_app_policy_title">新装应用默认模板</string>
-    <string name="template_new_app_policy_description">自动套用常见的隐私限制。模板不可删除。规则须在特权服务可用时生效。开启“安装后立即套用”后，无须打开 AppOpsNext 即可套用。未及时处理的应用由后台定期检查补处理。获得通知权限后，每次处理完会发送结果通知。</string>
+    <string name="template_new_app_policy_description">自动套用常见的隐私限制。模板不可删除。规则须在特权服务可用时生效。开启“安装后立即套用”后，无须打开 AppOpsNext 即可套用。未及时处理的应用由后台定期检查补处理。获得通知权限后，每次处理完会发送结果通知。应用尚未获得的权限无法提前限制，授权后须重新套用。</string>
     <string name="template_new_app_auto_apply">自动套用到新装应用</string>
     <string name="template_preview_more">%1$s +%2$d</string>
     <string name="template_preview_count_only">+%1$d</string>
@@ -363,6 +369,7 @@
     <string name="new_app_policy_notification_channel">新装应用规则</string>
     <string name="new_app_policy_notification_title">已处理新装应用：%1$s</string>
     <string name="new_app_policy_notification_result">权限规则：%1$d 条成功，%2$d 条失败</string>
+    <string name="new_app_policy_notification_result_ungranted">权限规则：%1$d 条成功，%2$d 条失败。其中 %3$d 条尚未授权，授权后不再受限制。</string>
     <string name="template_create_title">新建权限模板</string>
     <string name="template_name">模板名称</string>
     <string name="templates_empty">还没有权限模板</string>
@@ -394,6 +401,9 @@
     <string name="batch_result_failed_phase">失败阶段：%1$s</string>
     <string name="batch_result_success">成功</string>
     <string name="batch_result_failure">失败</string>
+    <string name="batch_result_ungranted">未授权</string>
+    <string name="batch_result_ungranted_detail">应用尚未获得此权限。授权后此限制失效，须重新套用。</string>
+    <string name="batch_result_ungranted_summary">其中 %1$d 项权限尚未授权，授权后不再受限制。</string>
     <string name="batch_choose_template">选择权限模板</string>
     <string name="batch_no_templates">还没有可用模板，请先在“模板”页面创建。</string>
     <string name="batch_action">批量</string>
@@ -619,6 +629,7 @@
     <string name="monitor_operations_hint">选择要为此应用监测的权限。</string>
     <string name="monitor_needs_targets">启用前请至少选择一个应用及其权限。</string>
     <string name="list_separator">、</string>
+    <string name="monitor_skipped_operations">以下权限在此设备上无法识别，未监测：%1$s</string>
     <string name="monitor_partial_watch">部分注册成功：此设备上「%1$s」不可用。</string>
     <string name="monitor_watch_active">持续访问</string>
     <string name="monitor_watch_noted">单次访问</string>

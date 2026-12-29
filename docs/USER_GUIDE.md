@@ -87,6 +87,28 @@ Each change is verified after it is written. If it fails, AppOpsNext tries to
 restore the original setting and shows the result. The [architecture
 notes](ARCHITECTURE.md#safe-write-proof) describe the steps.
 
+**System default** clears the stored mode. Versions up to 1.8.1 left a "System
+default" record instead, which can block operations such as reading the
+clipboard or running in the background. The app details point out these records.
+Select **Allow** to clear one.
+
+If no other app shares the UID, **System default** also clears a UID-level
+**Ignore** or **Deny**. A UID-level **Allow** stays. If several apps share the
+UID, such a restriction is not cleared automatically and the change is reported
+as failed.
+
+Some operations are controlled by another one. For example, `WIFI_SCAN` follows
+approximate location. They have no setting of their own, so AppOpsNext shows the
+mode of the controlling operation. Changing one changes that operation and
+everything else it controls, which the confirmation points out.
+
+On Android 16, approximate location cannot be restricted on its own while
+precise location is available. Setting approximate location to **Ignore** or
+**Deny** also restricts precise location, which the confirmation points out.
+Restore the two separately. A template rule that allows precise location is
+kept, and the restriction of approximate location then fails. Templates applied
+automatically to new apps do not add this change.
+
 UID-scoped changes can affect multiple apps sharing that UID. The confirmation
 screen identifies those packages. Automatic scope fallback is constrained to
 avoid silently extending a change to other apps. Batch results report each
@@ -110,6 +132,11 @@ Automatic template application for newly installed apps is optional. Configure
 its rules before enabling it, and inspect the saved per-rule results
 afterwards. The first reconciliation establishes an existing-app baseline. It
 does not retroactively apply the template to every installed app.
+
+Permissions an app does not have yet cannot be restricted in advance. A rule
+that sets Ignore or Deny for one is marked **Not granted** in the results. Once
+the permission is granted, the restriction ends and the template has to be
+applied again.
 
 - **Apply right after install:** a process kept in Shizuku or root watches for
   installs, so the template applies without opening AppOpsNext. It needs
@@ -254,6 +281,11 @@ If Shizuku stops after a reboot or authorization is revoked, restore the
 connection before making new privileged reads or changes. Saved history remains
 viewable without that connection.
 
+While its switch is on, the access monitor resumes when AppOpsNext is opened
+after Shizuku is running and connected. In root mode it tries to resume by
+itself after a reboot. If the system refuses a start from the background, open
+AppOpsNext once.
+
 ## Troubleshooting
 
 - **Cannot connect:** confirm Shizuku is running and AppOpsNext is authorized,
@@ -295,6 +327,9 @@ viewable without that connection.
   foreground service does not survive it either. To run the monitor for long periods, exclude AppOpsNext from battery
   optimisation in system settings and lock it in the recents list. Opening the
   app again restores the monitor.
+- **Some permissions are not monitored:** the monitor leaves out a selected
+  permission that the device does not recognize and lists it in Advanced
+  features. The other permissions are still monitored.
 - **Reporting a problem:** include the device, Android/ROM version, reproduction
   steps, and a diagnostic report from Settings. Review and redact that report
   before posting it in a public issue.

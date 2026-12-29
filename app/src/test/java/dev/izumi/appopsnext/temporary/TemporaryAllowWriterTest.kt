@@ -102,6 +102,7 @@ class TemporaryAllowWriterTest {
             TemporaryAllowWriter(packagesForUid = { packages }).allow(
                 target, preferredScope, AppOpMode.IGNORE,
                 readMode = ::read,
+                packageAllows = { read(AppOpScope.PACKAGE) == AppOpMode.ALLOW },
                 stage = {
                     assertNull(recovery)
                     recovery = it

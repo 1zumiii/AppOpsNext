@@ -50,6 +50,51 @@ class BatchAppOpsExecutorTest {
             assertEquals(listOf(1 to 2, 2 to 2), progress)
         }
 
+    private fun failure(restoration: AppOpsRestorationStatus) = AppOpModeChangeResult.Failure(
+        phase = AppOpModeChangePhase.APPLY_REQUESTED,
+        originalMode = AppOpMode.ALLOW,
+        observedMode = null,
+        restorationStatus = restoration,
+    )
+
+    private val success = AppOpModeChangeResult.Success(AppOpMode.ALLOW, AppOpMode.IGNORE)
+
+    @Test
+    fun `a change cut short by a lost connection runs once more`() = runBlocking {
+        var losses = 0
+        val runs = mutableListOf<String>()
+        val executor = BatchAppOpsExecutor(connectionLosses = { losses }) { target ->
+            runs += target.stableOperationName
+            if (runs.size == 1) {
+                losses++
+                failure(AppOpsRestorationStatus.SUCCEEDED)
+            } else {
+                success
+            }
+        }
+
+        val report = executor.execute("Privacy", listOf(target("android:camera"), target("android:record_audio")))
+
+        assertEquals(listOf("android:camera", "android:camera", "android:record_audio"), runs)
+        assertEquals(2, report.successCount)
+    }
+
+    @Test
+    fun `a refused change or an original that is not back does not run again`() = runBlocking {
+        for ((lost, status) in listOf(0 to AppOpsRestorationStatus.SUCCEEDED, 1 to AppOpsRestorationStatus.FAILED)) {
+            var losses = 0
+            var runs = 0
+            val executor = BatchAppOpsExecutor(connectionLosses = { losses }) {
+                runs++
+                losses += lost
+                failure(status)
+            }
+
+            assertEquals(1, executor.execute("Privacy", listOf(target("android:camera"))).failureCount)
+            assertEquals(1, runs)
+        }
+    }
+
     private fun target(operationName: String) = BatchOperationTarget(
         packageName = "example.app",
         appLabel = "Example",

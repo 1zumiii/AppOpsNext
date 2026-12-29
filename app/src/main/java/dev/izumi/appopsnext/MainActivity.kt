@@ -11,9 +11,7 @@ import android.os.LocaleList
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import dev.izumi.appopsnext.monitor.AppOpsMonitorService
 import dev.izumi.appopsnext.newapps.NewAppPolicyNotifier
-import kotlinx.coroutines.flow.first
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -61,7 +59,6 @@ class MainActivity : ComponentActivity() {
         }
         shownLocales = resources.configuration.locales
         DevelopmentWindowPolicy.apply(window)
-        restoreBackgroundMonitor()
         showNewAppResult(intent)
         showGuard(intent)
         showTemporaryAllowApp(intent)
@@ -282,31 +279,6 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A force stop tears the service down and stops the system from restarting
-     * it, so the switch would read as on while nothing was being watched. This
-     * brings the service back the next time the user opens the app.
-     */
-    private fun restoreBackgroundMonitor() {
-        val application = application as AppOpsNextApplication
-        lifecycleScope.launch {
-            val enabled = runCatching {
-                application.userSettingsRepository.settings.first().backgroundMonitor
-            }.getOrDefault(false)
-            if (enabled && !application.appOpsMonitorController.isRunning) {
-                runCatching {
-                    AppOpsMonitorService.start(this@MainActivity)
-                }.onFailure { error ->
-                    application.diagnosticLogRepository.error(
-                        source = "Monitor",
-                        message = "Unable to restore the background monitor.",
-                        error = error,
-                    )
-                }
-            }
-        }
-    }
-
-    /**
      * Opens the system's battery-optimisation list rather than requesting the
      * exemption directly: the direct request needs a permission that app stores
      * restrict, and this route works from any app.
@@ -337,6 +309,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as AppOpsNextApplication).apply {
+            onAppForeground()
             newAppPolicyCoordinator.onAppForeground()
             guardController.onAppForeground()
             temporaryAllowController.onAppForeground()

@@ -26,10 +26,10 @@ class RevokedCompatWriteMemoryTest {
     @Test
     fun `confirmed flag retry is shared across executors without repeating appops writes`() = runBlocking {
         val first = change()
-        assertEquals(2, writes)
+        assertEquals(1, writes)
         assertTrue(first.permissionFlagApplied)
         val second = change(mode = AppOpMode.ALLOW, observed = AppOpMode.IGNORE)
-        assertEquals(2, writes)
+        assertEquals(1, writes)
         assertEquals(2, flags)
         assertTrue(second.permissionFlagApplied)
         assertEquals(AppOpScope.UID, second.appliedScope)
@@ -40,7 +40,7 @@ class RevokedCompatWriteMemoryTest {
     fun `learned target already at requested mode requires no writes`() = runBlocking {
         change()
         change(observed = AppOpMode.IGNORE)
-        assertEquals(2, writes)
+        assertEquals(1, writes)
         assertEquals(1, flags)
     }
 
@@ -76,7 +76,7 @@ class RevokedCompatWriteMemoryTest {
         assertFalse(memory.contains("example.app", 10123, "RECORD_AUDIO"))
         assertFalse(RevokedCompatWriteMemory().contains("example.app", 10123, "CAMERA"))
         change(operation = "RECORD_AUDIO")
-        assertEquals(4, writes)
+        assertEquals(2, writes)
     }
 
     @Test
@@ -84,10 +84,10 @@ class RevokedCompatWriteMemoryTest {
         change()
         packages = listOf("example.app", "sibling.app")
         change()
-        assertEquals(3, writes)
+        assertEquals(1, writes)
         assertEquals(1, flags)
         change(scope = AppOpScope.UID)
-        assertEquals(3, writes)
+        assertEquals(1, writes)
         assertEquals(2, flags)
     }
 
@@ -96,7 +96,7 @@ class RevokedCompatWriteMemoryTest {
         change()
         change(mode = AppOpMode.DENY)
         change(mode = AppOpMode.DEFAULT)
-        assertEquals(5, writes)
+        assertEquals(3, writes)
         assertEquals(1, flags)
     }
 
@@ -104,7 +104,7 @@ class RevokedCompatWriteMemoryTest {
     fun `unavailable direct flag path forgets evidence and resumes normal writes`() = runBlocking {
         change()
         change(flagResult = null)
-        assertEquals(4, writes)
+        assertEquals(2, writes)
         assertFalse(memory.contains("example.app", 10123, "CAMERA"))
     }
 
@@ -114,7 +114,7 @@ class RevokedCompatWriteMemoryTest {
         val failure = rejection.copy(restorationStatus = AppOpsRestorationStatus.FAILED)
         val result = change(flagResult = failure)
         assertEquals(failure, result.result)
-        assertEquals(2, writes)
+        assertEquals(1, writes)
         assertFalse(result.permissionFlagApplied)
         assertFalse(memory.contains("example.app", 10123, "CAMERA"))
     }

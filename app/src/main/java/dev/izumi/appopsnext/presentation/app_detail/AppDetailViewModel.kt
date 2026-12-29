@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.izumi.appopsnext.AppOpsNextApplication
 import dev.izumi.appopsnext.appops.AdaptiveScopeModeChangeExecutor
+import dev.izumi.appopsnext.appops.AdaptiveScopeModeChangeOutcome
 import dev.izumi.appopsnext.appops.AppOpRuntimePermissionCatalog
+import dev.izumi.appopsnext.appops.CompanionRestriction
 import dev.izumi.appopsnext.appops.RevokedCompatRetry
 import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpIdentifier
@@ -38,6 +40,7 @@ class AppDetailViewModel(
     private val adaptiveScopeExecutor =
         AdaptiveScopeModeChangeExecutor(
             writeMemory = getApplication<AppOpsNextApplication>().revokedCompatWriteMemory,
+            permissionGrant = repository::isRuntimePermissionGranted,
             packagesForUid = ::packagesForUid,
         )
     private val selectedApp = MutableStateFlow<InstalledApp?>(null)
@@ -102,34 +105,40 @@ class AppDetailViewModel(
         val app = selectedApp.value ?: return
         if (originalMode == requestedMode) return
         if (mutableModeChangeState.value is AppOpModeChangeUiState.Applying) return
+        val writtenOperation = AppOpRuntimePermissionCatalog.writableOperation(operationName)
 
-        fun confirm(runtimePermissionDenied: Boolean) {
+        fun confirm(runtimePermissionDenied: Boolean, alsoRestricts: String?) {
             mutableModeChangeState.value = AppOpModeChangeUiState.Confirming(
                 AppOpModeChangeRequest(
                     packageName = app.packageName,
                     appLabel = app.label,
-                    operationName = operationName,
+                    operationName = writtenOperation,
                     scope = scope,
                     originalMode = originalMode,
                     requestedMode = requestedMode,
                     affectedPackages = affectedPackages(app, scope),
                     runtimePermissionDenied = runtimePermissionDenied,
                     userId = app.userId,
+                    controlledOperation = operationName.takeIf { it != writtenOperation },
+                    alsoRestricts = alsoRestricts,
                 ),
             )
         }
-        if (app.userId == null) {
-            confirm(isRuntimePermissionDenied(app.packageName, operationName))
-            return
-        }
-        // Another user's grants are not visible to this app's package manager.
         permissionCheckJob?.cancel()
         permissionCheckJob = viewModelScope.launch {
-            val denied = isRuntimePermissionDeniedForUser(app, operationName)
+            // Another user's grants are not visible to this app's package manager.
+            val denied = if (app.userId == null) {
+                isRuntimePermissionDenied(app.packageName, writtenOperation)
+            } else {
+                isRuntimePermissionDeniedForUser(app, writtenOperation)
+            }
+            val alsoRestricts = appContext.companionRestriction(
+                app.packageName, app.uid, app.userId, writtenOperation, requestedMode,
+            )
             if (selectedApp.value == app &&
                 mutableModeChangeState.value !is AppOpModeChangeUiState.Applying
             ) {
-                confirm(denied)
+                confirm(denied, alsoRestricts)
             }
         }
     }
@@ -175,58 +184,74 @@ class AppDetailViewModel(
             var appliedScope = request.scope
             var permissionFlagApplied = false
             var restrictionBlocked = false
+            var companion: CompanionRestriction? = null
             val guardController = appContext.guardController
             val guardTarget = writeTarget.takeIf { app.userId == null }
-            val outcome = guardController.withUserWrites(listOfNotNull(guardTarget)) {
+            val outcome = guardController.withUserWrites(
+                listOfNotNull(
+                    guardTarget,
+                    request.alsoRestricts?.takeIf { guardTarget != null }
+                        ?.let { GuardWriteTarget(request.packageName, app.uid, it) },
+                ),
+            ) {
                 repository.withWriteTransaction { transaction ->
+                    companion = request.alsoRestricts?.let {
+                        CompanionRestriction.of(
+                            it, request.packageName, app.uid, app.userId, adaptiveScopeExecutor, repository, transaction,
+                        )
+                    }
                     DenyFallbackModeChangeExecutor {
                             requestedMode ->
-                        val scopeOutcome = adaptiveScopeExecutor.execute(
-                            packageName = request.packageName,
-                            uid = app.uid,
-                            preferredScope = request.scope,
-                            requestedMode = requestedMode,
-                            readMode = { scope ->
-                                repository.readMode(
-                                    packageName = request.packageName,
-                                    operation = operation,
-                                    scope = scope,
-                                    userId = app.userId,
-                                    uid = app.uid,
-                                )
-                            },
-                            revokedCompatRetry = RevokedCompatRetry(
-                                operationName = request.operationName,
-                            ) { permissionName ->
-                                transaction.applyRevokedCompat(
-                                    packageName = request.packageName,
-                                    uid = app.uid,
-                                    operation = operation,
-                                    permissionName = permissionName,
-                                    requestedMode = requestedMode,
-                                    userId = app.userId,
-                                )
-                            },
-                        ) { scope ->
-                            if (scope == request.scope) {
-                                transaction.changeMode(
-                                    packageName = request.packageName,
-                                    operation = operation,
-                                    scope = scope,
-                                    expectedOriginalMode = request.originalMode,
-                                    requestedMode = requestedMode,
-                                    userId = app.userId,
-                                )
-                            } else {
-                                transaction.applyMode(
-                                    packageName = request.packageName,
-                                    operation = operation,
-                                    scope = scope,
-                                    requestedMode = requestedMode,
-                                    userId = app.userId,
-                                )
+                        val writeOperation: suspend () -> AdaptiveScopeModeChangeOutcome = {
+                            adaptiveScopeExecutor.execute(
+                                packageName = request.packageName,
+                                uid = app.uid,
+                                preferredScope = request.scope,
+                                requestedMode = requestedMode,
+                                readMode = { scope ->
+                                    repository.readMode(
+                                        packageName = request.packageName,
+                                        operation = operation,
+                                        scope = scope,
+                                        userId = app.userId,
+                                        uid = app.uid,
+                                    )
+                                },
+                                revokedCompatRetry = RevokedCompatRetry(
+                                    operationName = request.operationName,
+                                ) { permissionName ->
+                                    transaction.applyRevokedCompat(
+                                        packageName = request.packageName,
+                                        uid = app.uid,
+                                        operation = operation,
+                                        permissionName = permissionName,
+                                        requestedMode = requestedMode,
+                                        userId = app.userId,
+                                    )
+                                },
+                            ) { scope ->
+                                if (scope == request.scope) {
+                                    transaction.changeMode(
+                                        packageName = request.packageName,
+                                        operation = operation,
+                                        scope = scope,
+                                        expectedOriginalMode = request.originalMode,
+                                        requestedMode = requestedMode,
+                                        userId = app.userId,
+                                    )
+                                } else {
+                                    transaction.applyMode(
+                                        packageName = request.packageName,
+                                        operation = operation,
+                                        scope = scope,
+                                        requestedMode = requestedMode,
+                                        userId = app.userId,
+                                    )
+                                }
                             }
                         }
+                        val scopeOutcome = companion?.around(requestedMode, request.scope, writeOperation)
+                            ?: writeOperation()
                         permissionFlagApplied = scopeOutcome.permissionFlagApplied
                         restrictionBlocked = scopeOutcome.restrictionBlocked
                         appliedScope = scopeOutcome.appliedScope
@@ -234,6 +259,19 @@ class AppDetailViewModel(
                     }.execute(request.requestedMode)
                 }.also { outcome ->
                     val success = outcome.result as? AppOpModeChangeResult.Success
+                    val along = companion?.applied
+                    val alongResult = along?.result as? AppOpModeChangeResult.Success
+                    // First, as it has to be restored first as well.
+                    if (guardTarget != null && request.alsoRestricts != null && alongResult != null) {
+                        guardController.onUserChange(
+                            packageName = request.packageName,
+                            uid = app.uid,
+                            operationName = request.alsoRestricts,
+                            scope = along.appliedScope,
+                            mode = alongResult.appliedMode,
+                            guard = guard,
+                        )
+                    }
                     if (guardTarget != null && success != null) {
                         guardController.onUserChange(
                             packageName = request.packageName,
@@ -248,10 +286,17 @@ class AppDetailViewModel(
             }
             val result = outcome.result
             val resolvedRequest = request.copy(
+                operationName = request.alsoRestricts?.takeIf { companion?.failed == true } ?: request.operationName,
                 scope = appliedScope,
                 affectedPackages = affectedPackages(app, appliedScope),
             )
 
+            val along = companion?.applied
+            if (along != null && request.alsoRestricts != null) {
+                updateDisplayedMode(
+                    request.copy(operationName = request.alsoRestricts, scope = along.appliedScope), along.result,
+                )
+            }
             updateDisplayedMode(resolvedRequest, result)
             mutableModeChangeState.value = when (result) {
                 is AppOpModeChangeResult.Success -> {
@@ -336,7 +381,7 @@ class AppDetailViewModel(
             return
         }
         mutableModeChangeState.value = AppOpModeChangeUiState.Confirming(
-            failure.request.copy(requestedMode = AppOpMode.FOREGROUND),
+            failure.request.copy(requestedMode = AppOpMode.FOREGROUND, alsoRestricts = null),
         )
     }
 

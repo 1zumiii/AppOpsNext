@@ -40,6 +40,14 @@ internal object PlatformOpNames {
             .invoke(null, code) as Int
     }.getOrNull()
 
+    /** The operation whose mode decides [code], which is [code] itself for most, or null when the platform will not say. */
+    fun switchCode(code: Int): Int? = runCatching {
+        HiddenApiAccess.ensureExempted()
+        AppOpsManager::class.java
+            .getMethod("opToSwitch", Int::class.java)
+            .invoke(null, code) as Int
+    }.getOrNull()
+
     /** Android permission paired with [code], or null when the op has none or reflection is blocked. */
     fun permission(code: Int): String? = runCatching {
         HiddenApiAccess.ensureExempted()

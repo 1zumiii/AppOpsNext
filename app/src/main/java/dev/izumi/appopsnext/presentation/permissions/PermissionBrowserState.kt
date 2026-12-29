@@ -4,6 +4,7 @@ import dev.izumi.appopsnext.appops.parser.OpStates
 
 data class PermissionBrowserState(
     val operation: String? = null,
+    /** The modes of [operation], or of the operation that controls it. */
     val states: OpStates? = null,
     val loading: Boolean = false,
     val failed: Boolean = false,

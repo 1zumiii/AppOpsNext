@@ -69,6 +69,7 @@ class RevokedCompatFallbackExecutor {
             AppOpMode.IGNORE,
             AppOpMode.ALLOW,
             AppOpMode.FOREGROUND,
+            AppOpMode.DEFAULT,
         )
         val RejectionPhases = setOf(
             AppOpModeChangePhase.APPLY_REQUESTED,

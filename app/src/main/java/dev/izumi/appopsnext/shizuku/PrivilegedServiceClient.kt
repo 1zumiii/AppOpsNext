@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import dev.izumi.appopsnext.BuildConfig
 import dev.izumi.appopsnext.appops.PrivilegedAppOpsGateway
@@ -20,16 +21,21 @@ import dev.izumi.appopsnext.shizuku.model.PrivilegedBackendType
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceInfo
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceFailureReason
 import dev.izumi.appopsnext.shizuku.model.PrivilegedServiceState
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.izumi.appopsnext.privilege.PrivilegeAccess
@@ -52,8 +58,20 @@ class PrivilegedServiceClient(
     private var connectionTimeoutJob: Job? = null
     private var nativeConnectionJob: Job? = null
     private var connectionGeneration = 0
+    private var releaseJob: Job? = null
+    /** Set before the process restarts in another mode, after which nothing may connect again. */
+    @Volatile
+    private var shutDown = false
     private val connectionScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val reconnectMutex = Mutex()
+    private val reconnectBudget = ReconnectBudget(nowMillis = SystemClock::elapsedRealtime)
+
+    private val mutableLossCount = AtomicInteger()
+
+    /** Connections lost while in use, so a caller can tell a lost connection from a refused change. */
+    val lossCount: Int get() = mutableLossCount.get()
+
     private val nativeDaemonBootstrapper =
         NativeDaemonBootstrapper(context)
 
@@ -126,6 +144,8 @@ class PrivilegedServiceClient(
                 source = LOG_SOURCE,
                 message = "UserService disconnected.",
             )
+            mutableLossCount.incrementAndGet()
+            connectionScope.launch { reconnect() }
         }
     }
 
@@ -135,14 +155,78 @@ class PrivilegedServiceClient(
         if (!PrivilegeAccess.ensureReady(timeoutMillis)) return false
         withContext(Dispatchers.Main.immediate) { connect() }
         val state = withTimeoutOrNull(timeoutMillis) {
-            mutableState.first {
-                it is PrivilegedServiceState.Connected || it is PrivilegedServiceState.Failure
-            }
+            mutableState.first { it !is PrivilegedServiceState.Connecting }
         }
         return state is PrivilegedServiceState.Connected
     }
 
+    /**
+     * Brings a lost connection back while Shizuku or root is still there. It
+     * never asks for access, and [reconnectBudget] limits it. Callers that
+     * arrive together share one attempt.
+     */
+    private suspend fun reconnect(): Boolean = reconnectMutex.withLock {
+        when (mutableState.value) {
+            is PrivilegedServiceState.Connected -> true
+            is PrivilegedServiceState.Connecting -> ensureConnected()
+            else -> {
+                if (shutDown || !withContext(Dispatchers.IO) { PrivilegeAccess.isReady() }) return@withLock false
+                if (!reconnectBudget.take()) return@withLock false
+                diagnosticLog.info(source = NATIVE_LOG_SOURCE, message = "Reconnecting the privileged backend.")
+                ensureConnected()
+            }
+        }
+    }
+
+    /** Coming back to the app is a request for a working connection, so a lost one is tried again. */
+    fun onAppForeground() {
+        val lost = when (mutableState.value) {
+            is PrivilegedServiceState.Failure -> true
+            // Before the first connection the screens start one themselves.
+            is PrivilegedServiceState.Disconnected -> lossCount > 0
+            else -> false
+        }
+        if (!lost) return
+        reconnectBudget.reset()
+        connectionScope.launch { reconnect() }
+    }
+
+    /**
+     * The screens are gone. The connection stays while [inUse] and is dropped
+     * after a pause otherwise, between writes, so a change that was cut short
+     * can still be put back. A screen that opens meanwhile keeps it too.
+     */
+    fun releaseWhenIdle(inUse: suspend () -> Boolean, betweenWrites: suspend (suspend () -> Unit) -> Unit) {
+        releaseJob?.cancel()
+        releaseJob = connectionScope.launch {
+            delay(RELEASE_DELAY_MILLIS)
+            val keep = try {
+                inUse()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                diagnosticLog.warning(source = NATIVE_LOG_SOURCE, message = "Backend kept: ${error.message}")
+                true
+            }
+            if (keep) return@launch
+            betweenWrites { withContext(Dispatchers.Main.immediate) { disconnect() } }
+        }
+    }
+
+    fun shutDown() {
+        shutDown = true
+        disconnect()
+    }
+
     fun connect() {
+        releaseJob?.cancel()
+        releaseJob = null
+        if (shutDown) return
+        // A bind that delivered a dead service would hold back every later attempt.
+        if (bound && mutableState.value is PrivilegedServiceState.Failure) {
+            unbindUserService()
+            bound = false
+        }
         if (
             bound ||
             nativeGateway != null ||
@@ -269,6 +353,7 @@ class PrivilegedServiceClient(
             message = "Manual privileged backend retry requested.",
             tier = DiagnosticLogTier.IMPORTANT,
         )
+        reconnectBudget.reset()
         disconnect()
         connect()
     }
@@ -526,20 +611,24 @@ class PrivilegedServiceClient(
     private suspend fun executeNative(
         action: suspend (NativeDaemonGateway) -> ShellCommandResult,
     ): ShellCommandResult? {
+        if (nativeGateway == null && service == null) reconnect()
         val gateway = nativeGateway ?: return null
         try {
             return action(gateway)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (invalid: InvalidDaemonArgumentException) {
             // Rejected before anything was sent, so the connection is fine.
             throw invalid
         } catch (error: Exception) {
             gateway.close()
-            connectionScope.launch {
+            // Done before the caller hears of the failure, so its next command
+            // finds no connection and brings it back instead of using a closed one.
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
                 // An old command must never disconnect a newly established backend.
                 if (nativeGateway === gateway) {
                     nativeGateway = null
+                    mutableLossCount.incrementAndGet()
                     mutableState.value = PrivilegedServiceState.Failure(
                         PrivilegedServiceFailureReason.INITIALIZATION_FAILED,
                     )
@@ -547,6 +636,8 @@ class PrivilegedServiceClient(
                         source = NATIVE_LOG_SOURCE,
                         message = "Native command connection lost: ${error.message}",
                     )
+                    // The screens follow the state, so it recovers without another command.
+                    connectionScope.launch { reconnect() }
                 }
             }
             throw error
@@ -559,5 +650,6 @@ class PrivilegedServiceClient(
         const val NATIVE_LOG_SOURCE = "NativeBackend"
         const val CONNECTION_TIMEOUT_MILLIS = 12_000L
         const val BACKGROUND_CONNECT_TIMEOUT_MILLIS = 20_000L
+        const val RELEASE_DELAY_MILLIS = 15_000L
     }
 }

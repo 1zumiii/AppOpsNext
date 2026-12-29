@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.appops.changes
 
+import dev.izumi.appopsnext.appops.SystemDefaultMode
 import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpIdentifier
 import dev.izumi.appopsnext.appops.model.AppOpNames
@@ -16,6 +17,8 @@ data class AppOpModeChange(
     val scope: AppOpScope,
     val originalMode: AppOpMode,
     val appliedMode: AppOpMode,
+    /** The mode the platform gives the operation while none is stored, null when unknown. */
+    val platformDefault: AppOpMode? = null,
 )
 
 /**
@@ -96,7 +99,7 @@ object AppOpChangeRecords {
         // A record of an earlier installation says nothing about this one.
         val originalMode = existing?.takeIf { it.removedAtMillis == null }?.originalMode
             ?: change.originalMode
-        if (change.appliedMode == originalMode) return others
+        if (SystemDefaultMode.equivalent(originalMode, change.appliedMode, change.platformDefault)) return others
         // A new record, so a write here takes back a setting changed elsewhere.
         val updated = AppOpChangeRecord(
             userId = key.userId,
@@ -158,8 +161,8 @@ object AppOpChangeRecords {
 
     /**
      * Compares the records of one operation with the modes on the device.
-     * [currentMode] gives the mode at a scope, [AppOpMode.DEFAULT] where none
-     * is stored and null where the stored mode has no known name. A change
+     * [currentMode] gives the mode at a scope, the platform's mode where none is
+     * stored and null where the stored mode has no known name. A change
      * elsewhere at any scope outweighs the scopes still as this app left them.
      * A record once changed elsewhere is not marked again when the mode comes
      * back to it, so with only such records left there is no status.
@@ -167,6 +170,7 @@ object AppOpChangeRecords {
     fun status(
         packageRecords: List<AppOpChangeRecord>,
         operationName: String,
+        platformDefault: AppOpMode? = null,
         currentMode: (AppOpScope) -> AppOpMode?,
     ): AppOpChangeStatus? {
         val stableName = AppOpNames.stableName(operationName)
@@ -176,7 +180,7 @@ object AppOpChangeRecords {
         if (records.isEmpty()) return null
         records.forEach { record ->
             val current = currentMode(record.scope)
-            if (current != record.recordedMode) {
+            if (!SystemDefaultMode.stillHolds(record.recordedMode, current, platformDefault)) {
                 return AppOpChangeStatus.ChangedElsewhere(record, current)
             }
         }

@@ -40,6 +40,7 @@ class BatchOperationsViewModel(
 
     private val adaptiveScopeExecutor = AdaptiveScopeModeChangeExecutor(
         writeMemory = getApplication<AppOpsNextApplication>().revokedCompatWriteMemory,
+        permissionGrant = repository::isRuntimePermissionGranted,
     ) { uid ->
         // Resolves UIDs of other users too, which the app's package manager cannot.
         getApplication<AppOpsNextApplication>().userAppsRepository.packagesForUid(uid)
@@ -100,6 +101,10 @@ class BatchOperationsViewModel(
                 )
             }
             result
+        }.let { result ->
+            getApplication<AppOpsNextApplication>().pendingGrantCheck.annotate(
+                result, target.packageName, target.uid, target.stableOperationName, target.userId,
+            )
         }
     }
     private val mutableUiState =
@@ -119,7 +124,7 @@ class BatchOperationsViewModel(
         template: PermissionTemplate,
         apps: List<InstalledApp>,
     ) {
-        val targets = apps.flatMap { app ->
+        val (targets, restrictedAlong) = withCompanions(apps.flatMap { app ->
             template.rules.map { rule ->
                 BatchOperationTarget(
                     packageName = app.packageName,
@@ -131,7 +136,7 @@ class BatchOperationsViewModel(
                     userId = app.userId,
                 )
             }
-        }
+        })
         mutableUiState.value = BatchOperationUiState.Confirming(
             BatchOperationRequest(
                 title = if (NewAppPolicyTemplate.isBuiltIn(template.id)) {
@@ -146,6 +151,7 @@ class BatchOperationsViewModel(
                 targets = targets,
                 offerGuard = guardRepository.mode.first() != GuardMode.OFF &&
                     apps.all { it.userId == null },
+                restrictedAlong = restrictedAlong,
             ),
         )
     }
@@ -156,7 +162,7 @@ class BatchOperationsViewModel(
         requestedMode: AppOpMode,
     ) {
         if (permissions.isEmpty()) return
-        val targets = permissions.map { permission ->
+        val selection = ControlledBatchTargets.resolve(permissions.map { permission ->
             BatchOperationTarget(
                 packageName = app.packageName,
                 appLabel = app.label,
@@ -168,19 +174,25 @@ class BatchOperationsViewModel(
                 requestedMode = requestedMode,
                 userId = app.userId,
             )
+        })
+        viewModelScope.launch {
+            val (targets, restrictedAlong) = withCompanions(selection.targets)
+            mutableUiState.value = BatchOperationUiState.Confirming(
+                BatchOperationRequest(
+                    title = app.label,
+                    targetCount = 1,
+                    operationCount = targets.size,
+                    targets = targets,
+                    controlledOperations = selection.controlledOperations,
+                    restrictedAlong = restrictedAlong,
+                ),
+            )
         }
-        mutableUiState.value = BatchOperationUiState.Confirming(
-            BatchOperationRequest(
-                title = app.label,
-                targetCount = 1,
-                operationCount = targets.size,
-                targets = targets,
-            ),
-        )
     }
 
-    fun requestOperationBatch(title: String, targets: List<BatchOperationTarget>) {
-        if (targets.isEmpty() || mutableUiState.value !is BatchOperationUiState.Idle) return
+    fun requestOperationBatch(title: String, selected: List<BatchOperationTarget>) {
+        if (selected.isEmpty() || mutableUiState.value !is BatchOperationUiState.Idle) return
+        val (targets, controlledOperations) = ControlledBatchTargets.resolve(selected)
         val affectedPackages = unselectedSharedUidPackages(targets) { uid ->
             getApplication<AppOpsNextApplication>().userAppsRepository.packagesForUid(uid)
         }
@@ -188,33 +200,52 @@ class BatchOperationsViewModel(
         val distinctTargets = targets.distinctBy {
             if (it.preferredScope == AppOpScope.UID) "uid:${it.uid}" else "pkg:${it.packageName}"
         }
-        mutableUiState.value = BatchOperationUiState.Confirming(
-            BatchOperationRequest(
-                title = title,
-                targetCount = targets.size,
-                operationCount = distinctTargets.size,
-                targets = distinctTargets,
-                previewTargets = targets,
-                affectedPackages = affectedPackages,
-            ),
-        )
+        viewModelScope.launch {
+            val (written, restrictedAlong) = withCompanions(distinctTargets)
+            val preview = withCompanions(targets).targets
+            if (mutableUiState.value !is BatchOperationUiState.Idle) return@launch
+            mutableUiState.value = BatchOperationUiState.Confirming(
+                BatchOperationRequest(
+                    title = title,
+                    targetCount = targets.size,
+                    operationCount = written.size,
+                    targets = written,
+                    previewTargets = preview,
+                    affectedPackages = affectedPackages,
+                    controlledOperations = controlledOperations,
+                    restrictedAlong = restrictedAlong,
+                ),
+            )
+        }
     }
 
     /**
      * Unlike [requestOperationBatch], the targets may name several operations
      * of one app, so none is folded into another.
      */
-    fun requestSettingsBatch(title: String, targets: List<BatchOperationTarget>) {
-        if (targets.isEmpty() || mutableUiState.value !is BatchOperationUiState.Idle) return
-        mutableUiState.value = BatchOperationUiState.Confirming(
-            BatchOperationRequest(
-                title = title,
-                targetCount = targets.distinctBy { it.userId to it.packageName }.size,
-                operationCount = targets.size,
-                targets = targets,
-            ),
-        )
+    fun requestSettingsBatch(title: String, selected: List<BatchOperationTarget>) {
+        if (selected.isEmpty() || mutableUiState.value !is BatchOperationUiState.Idle) return
+        viewModelScope.launch {
+            val (targets, restrictedAlong) = withCompanions(selected)
+            if (mutableUiState.value !is BatchOperationUiState.Idle) return@launch
+            mutableUiState.value = BatchOperationUiState.Confirming(
+                BatchOperationRequest(
+                    title = title,
+                    targetCount = targets.distinctBy { it.userId to it.packageName }.size,
+                    operationCount = targets.size,
+                    targets = targets,
+                    restrictedAlong = restrictedAlong,
+                ),
+            )
+        }
     }
+
+    private suspend fun withCompanions(targets: List<BatchOperationTarget>): CompanionBatchTargets =
+        CompanionBatchTargets.resolve(targets) {
+            getApplication<AppOpsNextApplication>().companionRestriction(
+                it.packageName, it.uid, it.userId, it.stableOperationName, it.requestedMode,
+            )
+        }
 
     /** With [guard] every setting the batch wrote is guarded at its new mode. */
     fun confirm(guard: Boolean = false) {
@@ -265,7 +296,9 @@ class BatchOperationsViewModel(
         }
         return guardController.withUserWrites(targets) {
             val changed = mutableListOf<GuardRule>()
-            val executor = BatchAppOpsExecutor { applyTarget(it, changed) }
+            val executor = BatchAppOpsExecutor(
+                connectionLosses = { getApplication<AppOpsNextApplication>().privilegedServiceClient.lossCount },
+            ) { applyTarget(it, changed) }
             try {
                 executor.execute(request.title, request.targets) { completed, _ ->
                     mutableUiState.value = BatchOperationUiState.Running(request, completed)

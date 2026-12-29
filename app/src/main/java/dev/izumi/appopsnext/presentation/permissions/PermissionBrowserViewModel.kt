@@ -7,7 +7,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.izumi.appopsnext.AppOpsNextApplication
 import dev.izumi.appopsnext.appops.AdaptiveScopeModeChangeExecutor
+import dev.izumi.appopsnext.appops.AdaptiveScopeModeChangeOutcome
 import dev.izumi.appopsnext.appops.AppOpRuntimePermissionCatalog
+import dev.izumi.appopsnext.appops.CompanionRestriction
 import dev.izumi.appopsnext.appops.RevokedCompatRetry
 import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpIdentifier
@@ -37,6 +39,7 @@ class PermissionBrowserViewModel(
     private val repository = app.appOpsRepository
     private val executor = AdaptiveScopeModeChangeExecutor(
         writeMemory = app.revokedCompatWriteMemory,
+        permissionGrant = repository::isRuntimePermissionGranted,
         packagesForUid = ::packagesForUid,
     )
     private val mutableState = MutableStateFlow(PermissionBrowserState())
@@ -63,13 +66,14 @@ class PermissionBrowserViewModel(
 
     fun refresh() {
         val operation = mutableState.value.operation ?: return
+        val writtenOperation = AppOpRuntimePermissionCatalog.writableOperation(operation)
         loadJob?.cancel()
         mutableState.value = mutableState.value.copy(loading = true, failed = false)
         loadJob = viewModelScope.launch {
             try {
                 val states = withContext(Dispatchers.IO) {
                     repository.loadOpStates(
-                        operationName = operation,
+                        operationName = writtenOperation,
                         userId = app.userAppsRepository.selectedUserId.value
                             ?: app.userAppsRepository.currentUserId,
                         uids = loadedApps().map { it.uid },
@@ -78,7 +82,7 @@ class PermissionBrowserViewModel(
                 mutableState.value = PermissionBrowserState(
                     operation = operation,
                     states = states,
-                    runtimeGrants = readRuntimeGrants(operation),
+                    runtimeGrants = readRuntimeGrants(writtenOperation),
                 )
             } catch (error: CancellationException) {
                 throw error
@@ -101,24 +105,35 @@ class PermissionBrowserViewModel(
         val current = mutableState.value
         if (current.loading || current.failed) return
         val operation = current.operation ?: return
+        val writtenOperation = AppOpRuntimePermissionCatalog.writableOperation(operation)
         val effective = current.states?.effective(appRow.uid, appRow.packageName) ?: return
         val originalMode = effective.mode ?: return
         if (originalMode == mode) return
-        pendingApp = appRow
-        mutableChange.value = AppOpModeChangeUiState.Confirming(
-            AppOpModeChangeRequest(
-                packageName = appRow.packageName,
-                appLabel = appRow.label,
-                operationName = operation,
-                scope = effective.scope,
-                originalMode = originalMode,
-                requestedMode = mode,
-                affectedPackages = affectedPackages(appRow, effective.scope),
-                runtimePermissionDenied = appRow.userId == null &&
-                    isRuntimePermissionDenied(appRow, operation),
-                userId = appRow.userId,
-            ),
-        )
+        viewModelScope.launch {
+            val alsoRestricts = app.companionRestriction(
+                appRow.packageName, appRow.uid, appRow.userId, writtenOperation, mode,
+            )
+            if (mutableChange.value !is AppOpModeChangeUiState.Idle || mutableState.value.operation != operation) {
+                return@launch
+            }
+            pendingApp = appRow
+            mutableChange.value = AppOpModeChangeUiState.Confirming(
+                AppOpModeChangeRequest(
+                    packageName = appRow.packageName,
+                    appLabel = appRow.label,
+                    operationName = writtenOperation,
+                    scope = effective.scope,
+                    originalMode = originalMode,
+                    requestedMode = mode,
+                    affectedPackages = affectedPackages(appRow, effective.scope),
+                    runtimePermissionDenied = appRow.userId == null &&
+                        isRuntimePermissionDenied(appRow, writtenOperation),
+                    userId = appRow.userId,
+                    controlledOperation = operation.takeIf { it != writtenOperation },
+                    alsoRestricts = alsoRestricts,
+                ),
+            )
+        }
     }
 
     fun confirm(guard: Boolean = false, temporary: Boolean = false) {
@@ -143,57 +158,73 @@ class PermissionBrowserViewModel(
             var appliedScope = request.scope
             var permissionFlagApplied = false
             var restrictionBlocked = false
+            var companion: CompanionRestriction? = null
             val guardController = app.guardController
             val guardTarget = writeTarget.takeIf { target.userId == null }
-            val outcome = guardController.withUserWrites(listOfNotNull(guardTarget)) {
+            val outcome = guardController.withUserWrites(
+                listOfNotNull(
+                    guardTarget,
+                    request.alsoRestricts?.takeIf { guardTarget != null }
+                        ?.let { GuardWriteTarget(request.packageName, target.uid, it) },
+                ),
+            ) {
                 repository.withWriteTransaction { transaction ->
+                    companion = request.alsoRestricts?.let {
+                        CompanionRestriction.of(
+                            it, request.packageName, target.uid, target.userId, executor, repository, transaction,
+                        )
+                    }
                     DenyFallbackModeChangeExecutor { mode ->
-                        val scopeOutcome = executor.execute(
-                            packageName = target.packageName,
-                            uid = target.uid,
-                            preferredScope = request.scope,
-                            requestedMode = mode,
-                            readMode = { scope ->
-                                repository.readMode(
-                                    packageName = target.packageName,
-                                    operation = operation,
-                                    scope = scope,
-                                    userId = target.userId,
-                                    uid = target.uid,
-                                )
-                            },
-                            revokedCompatRetry = RevokedCompatRetry(
-                                operationName = request.operationName,
-                            ) { permission ->
-                                transaction.applyRevokedCompat(
-                                    packageName = target.packageName,
-                                    uid = target.uid,
-                                    operation = operation,
-                                    permissionName = permission,
-                                    requestedMode = mode,
-                                    userId = target.userId,
-                                )
-                            },
-                        ) { scope ->
-                            if (scope == request.scope) {
-                                transaction.changeMode(
-                                    packageName = target.packageName,
-                                    operation = operation,
-                                    scope = scope,
-                                    expectedOriginalMode = request.originalMode,
-                                    requestedMode = mode,
-                                    userId = target.userId,
-                                )
-                            } else {
-                                transaction.applyMode(
-                                    packageName = target.packageName,
-                                    operation = operation,
-                                    scope = scope,
-                                    requestedMode = mode,
-                                    userId = target.userId,
-                                )
+                        val writeOperation: suspend () -> AdaptiveScopeModeChangeOutcome = {
+                            executor.execute(
+                                packageName = target.packageName,
+                                uid = target.uid,
+                                preferredScope = request.scope,
+                                requestedMode = mode,
+                                readMode = { scope ->
+                                    repository.readMode(
+                                        packageName = target.packageName,
+                                        operation = operation,
+                                        scope = scope,
+                                        userId = target.userId,
+                                        uid = target.uid,
+                                    )
+                                },
+                                revokedCompatRetry = RevokedCompatRetry(
+                                    operationName = request.operationName,
+                                ) { permission ->
+                                    transaction.applyRevokedCompat(
+                                        packageName = target.packageName,
+                                        uid = target.uid,
+                                        operation = operation,
+                                        permissionName = permission,
+                                        requestedMode = mode,
+                                        userId = target.userId,
+                                    )
+                                },
+                            ) { scope ->
+                                if (scope == request.scope) {
+                                    transaction.changeMode(
+                                        packageName = target.packageName,
+                                        operation = operation,
+                                        scope = scope,
+                                        expectedOriginalMode = request.originalMode,
+                                        requestedMode = mode,
+                                        userId = target.userId,
+                                    )
+                                } else {
+                                    transaction.applyMode(
+                                        packageName = target.packageName,
+                                        operation = operation,
+                                        scope = scope,
+                                        requestedMode = mode,
+                                        userId = target.userId,
+                                    )
+                                }
                             }
                         }
+                        val scopeOutcome = companion?.around(mode, request.scope, writeOperation)
+                            ?: writeOperation()
                         appliedScope = scopeOutcome.appliedScope
                         permissionFlagApplied = scopeOutcome.permissionFlagApplied
                         restrictionBlocked = scopeOutcome.restrictionBlocked
@@ -201,6 +232,19 @@ class PermissionBrowserViewModel(
                     }.execute(request.requestedMode)
                 }.also { outcome ->
                     val success = outcome.result as? AppOpModeChangeResult.Success
+                    val along = companion?.applied
+                    val alongResult = along?.result as? AppOpModeChangeResult.Success
+                    // First, as it has to be restored first as well.
+                    if (guardTarget != null && request.alsoRestricts != null && alongResult != null) {
+                        guardController.onUserChange(
+                            packageName = request.packageName,
+                            uid = target.uid,
+                            operationName = request.alsoRestricts,
+                            scope = along.appliedScope,
+                            mode = alongResult.appliedMode,
+                            guard = guard,
+                        )
+                    }
                     if (guardTarget != null && success != null) {
                         guardController.onUserChange(
                             packageName = request.packageName,
@@ -214,6 +258,7 @@ class PermissionBrowserViewModel(
                 }
             }
             val resolvedRequest = request.copy(
+                operationName = request.alsoRestricts?.takeIf { companion?.failed == true } ?: request.operationName,
                 scope = appliedScope,
                 affectedPackages = affectedPackages(target, appliedScope),
             )
@@ -259,7 +304,7 @@ class PermissionBrowserViewModel(
             return
         }
         mutableChange.value = AppOpModeChangeUiState.Confirming(
-            failure.request.copy(requestedMode = AppOpMode.FOREGROUND),
+            failure.request.copy(requestedMode = AppOpMode.FOREGROUND, alsoRestricts = null),
         )
     }
 

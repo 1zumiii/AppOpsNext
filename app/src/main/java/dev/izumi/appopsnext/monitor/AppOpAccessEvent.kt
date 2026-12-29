@@ -50,6 +50,8 @@ data class MonitorStatus(
      * describe the standard watches whenever the session has any.
      */
     val vendorOps: List<VendorOpWatch> = emptyList(),
+    /** Selected operations this device has no code for, which the session leaves out. */
+    val skippedOperations: List<String> = emptyList(),
 ) {
     val partial: Boolean
         get() = !(activeWatch && notedWatch && startedWatch)

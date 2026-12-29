@@ -157,6 +157,7 @@
     <string name="app_detail_mode_observed">系統回讀值：%1$s</string>
     <string name="app_detail_mode_phase_read_original">讀取原始設定</string>
     <string name="app_detail_mode_phase_check_original">確認原始設定未變動</string>
+    <string name="app_detail_mode_phase_check_uid">檢查 UID 級設定</string>
     <string name="app_detail_mode_phase_apply">寫入新設定</string>
     <string name="app_detail_mode_phase_verify">驗證新設定</string>
     <string name="app_detail_mode_phase_restore">還原原始設定</string>
@@ -169,6 +170,11 @@
     <string name="app_op_mode_deny">拒絕</string>
     <string name="app_op_mode_default">系統預設</string>
     <string name="app_detail_implicit_default_hint">尚未儲存明確的 AppOps 模式，系統預設仍可能允許存取。</string>
+    <string name="app_detail_stored_default_hint">系統中存有一筆「系統預設」記錄，可能導致此權限遭到拒絕。改為「允許」可清除這筆記錄。</string>
+    <string name="app_op_controlled_note">此權限由「%1$s」控制，修改此項即修改「%1$s」。</string>
+    <string name="app_op_controlled_confirm">「%1$s」由「%2$s」控制。套用後將修改「%2$s」，受其控制的其他權限也會隨之改變。</string>
+    <string name="app_op_companion_confirm">在此系統上，「%2$s」可用時無法單獨限制「%1$s」。套用後將同時限制「%2$s」，之後須分別恢復。</string>
+    <string name="app_op_covered_by_shared_uid_hint">此應用程式與其他應用程式共用 UID，UID 級設定優先，本次修改無法生效。可在應用程式詳情中修改，修改會影響共用此 UID 的所有應用程式。</string>
     <string name="app_op_change_modified">由 AppOpsNext 修改</string>
     <string name="app_op_change_elsewhere">AppOpsNext 上次設為「%1$s」，但目前的設定與此不符。</string>
     <string name="app_op_change_elsewhere_unknown">AppOpsNext 上次設為「%1$s」，但目前的權限模式無法辨識。</string>
@@ -347,7 +353,7 @@
     <string name="templates_custom_empty">建立範本後，就能將同一組規則套用至多個應用程式。</string>
     <string name="template_create">建立</string>
     <string name="template_new_app_policy_title">新安裝應用程式預設範本</string>
-    <string name="template_new_app_policy_description">自動套用常見的隱私限制。此範本無法刪除，規則只在特權服務可用時生效。開啟「安裝後立即套用」後，不必開啟 AppOpsNext 也會自動執行，沒有及時處理的項目會由背景定期檢查並補上。授予通知權限後，每次處理完成都會傳送結果通知。</string>
+    <string name="template_new_app_policy_description">自動套用常見的隱私限制。此範本無法刪除，規則只在特權服務可用時生效。開啟「安裝後立即套用」後，不必開啟 AppOpsNext 也會自動執行，沒有及時處理的項目會由背景定期檢查並補上。授予通知權限後，每次處理完成都會傳送結果通知。應用程式尚未取得的權限無法預先限制，授權後須重新套用。</string>
     <string name="template_new_app_auto_apply">自動套用至新安裝應用程式</string>
     <string name="template_preview_more">%1$s +%2$d</string>
     <string name="template_preview_count_only">+%1$d</string>
@@ -364,6 +370,7 @@
     <string name="new_app_policy_notification_channel">新安裝應用程式規則</string>
     <string name="new_app_policy_notification_title">已處理新安裝應用程式：%1$s</string>
     <string name="new_app_policy_notification_result">權限規則：%1$d 條成功，%2$d 條失敗</string>
+    <string name="new_app_policy_notification_result_ungranted">權限規則：%1$d 條成功，%2$d 條失敗。其中 %3$d 條尚未授權，授權後不再受限制。</string>
     <string name="template_create_title">建立權限範本</string>
     <string name="template_name">範本名稱</string>
     <string name="templates_empty">尚未建立任何權限範本</string>
@@ -395,6 +402,9 @@
     <string name="batch_result_failed_phase">失敗階段：%1$s</string>
     <string name="batch_result_success">成功</string>
     <string name="batch_result_failure">失敗</string>
+    <string name="batch_result_ungranted">未授權</string>
+    <string name="batch_result_ungranted_detail">應用程式尚未取得此權限。授權後此限制失效，須重新套用。</string>
+    <string name="batch_result_ungranted_summary">其中 %1$d 項權限尚未授權，授權後不再受限制。</string>
     <string name="batch_choose_template">選擇權限範本</string>
     <string name="batch_no_templates">目前沒有可用的範本，請先前往「範本」頁面建立。</string>
     <string name="batch_action">批次</string>
@@ -621,6 +631,7 @@
     <string name="monitor_operations_hint">選擇要為此應用程式監測的權限。</string>
     <string name="monitor_needs_targets">啟用前請至少選擇一個應用程式及其權限。</string>
     <string name="list_separator">、</string>
+    <string name="monitor_skipped_operations">以下權限在此裝置上無法識別，未監測：%1$s</string>
     <string name="monitor_partial_watch">部分註冊成功：此裝置不支援「%1$s」。</string>
     <string name="monitor_watch_active">持續存取</string>
     <string name="monitor_watch_noted">單次存取</string>

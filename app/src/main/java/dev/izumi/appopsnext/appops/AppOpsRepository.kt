@@ -5,6 +5,7 @@ import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpIdentifier
 import dev.izumi.appopsnext.appops.model.AppOpModeChangePhase
 import dev.izumi.appopsnext.appops.model.AppOpModeChangeResult
+import dev.izumi.appopsnext.appops.model.AppOpNames
 import dev.izumi.appopsnext.appops.model.AppOpScope
 import dev.izumi.appopsnext.appops.model.AppOpsReadFailureReason
 import dev.izumi.appopsnext.appops.model.AppOpsReadState
@@ -25,6 +26,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,6 +48,11 @@ class AppOpsRepository(
     private val onWriteFailed: (FailedAppOpsWrite) -> Unit = {},
     /** The mode an operation has while none is stored, by shell name. Null when unknown. */
     private val defaultModeOf: (String) -> AppOpMode? = { structuredReads?.defaultMode(it) },
+    /** The operation whose mode decides another, by shell name. Itself or null for one that stands alone. */
+    private val controllerOf: (String) -> String? = {
+        structuredReads?.controllingOperation(it) ?: AppOpRuntimePermissionCatalog.controlFor(it)
+    },
+    private val settleMillis: Long = SETTLE_MILLIS,
 ) {
     suspend fun readPackageOps(
         packageName: String,
@@ -395,16 +402,19 @@ class AppOpsRepository(
         requireExactOriginalMode: Boolean,
         acceptUidDefaultForAllow: Boolean,
     ): AppOpModeChangeResult {
-        val originalMode = readMode(packageName, operation, scope, userId)
+        controlledElsewhere(operation)?.let { return it }
+        val original = readStoredMode(packageName, operation, scope, userId)
             ?: return AppOpModeChangeResult.Failure(
                 phase = AppOpModeChangePhase.READ_ORIGINAL,
                 originalMode = null,
                 observedMode = null,
                 restorationStatus = AppOpsRestorationStatus.NOT_REQUIRED,
             )
+        val originalMode = original.mode
 
         if (originalMode != expectedOriginalMode &&
-            (requireExactOriginalMode || !isSameEffectiveMode(operation, expectedOriginalMode, originalMode))
+            (requireExactOriginalMode ||
+                !SystemDefaultMode.equivalent(expectedOriginalMode, originalMode, defaultModeOf(operation.shellName)))
         ) {
             return AppOpModeChangeResult.Failure(
                 phase = AppOpModeChangePhase.CHECK_ORIGINAL,
@@ -418,10 +428,26 @@ class AppOpsRepository(
             packageName = packageName,
             operation = operation,
             scope = scope,
-            originalMode = originalMode,
+            original = original,
             requestedMode = requestedMode,
             userId = userId,
             acceptUidDefaultForAllow = acceptUidDefaultForAllow,
+        )
+    }
+
+    /**
+     * Android sends a write for such an operation to its controller, while a
+     * read still answers for the operation itself. The write could never be
+     * verified, and the attempt would change the controller.
+     */
+    private fun controlledElsewhere(operation: AppOpIdentifier): AppOpModeChangeResult.Failure? {
+        val controller = controllerOf(operation.shellName) ?: return null
+        if (controller == AppOpNames.shellName(operation.shellName)) return null
+        return AppOpModeChangeResult.Failure(
+            phase = AppOpModeChangePhase.APPLY_REQUESTED,
+            originalMode = null,
+            observedMode = null,
+            restorationStatus = AppOpsRestorationStatus.NOT_REQUIRED,
         )
     }
 
@@ -432,7 +458,8 @@ class AppOpsRepository(
         requestedMode: AppOpMode,
         userId: Int?,
     ): AppOpModeChangeResult {
-        val originalMode = readMode(packageName, operation, scope, userId)
+        controlledElsewhere(operation)?.let { return it }
+        val original = readStoredMode(packageName, operation, scope, userId)
             ?: return AppOpModeChangeResult.Failure(
                 phase = AppOpModeChangePhase.READ_ORIGINAL,
                 originalMode = null,
@@ -443,9 +470,10 @@ class AppOpsRepository(
             packageName = packageName,
             operation = operation,
             scope = scope,
-            originalMode = originalMode,
+            original = original,
             requestedMode = requestedMode,
             userId = userId,
+            acceptForegroundForAllow = true,
         )
     }
 
@@ -453,28 +481,43 @@ class AppOpsRepository(
         packageName: String,
         operation: AppOpIdentifier,
         scope: AppOpScope,
-        originalMode: AppOpMode,
+        original: StoredAppOpMode,
         requestedMode: AppOpMode,
         userId: Int?,
         acceptUidDefaultForAllow: Boolean = false,
+        /** Android allows a permission granted while in use no further than Foreground. */
+        acceptForegroundForAllow: Boolean = false,
     ): AppOpModeChangeResult {
-        if (originalMode == requestedMode) {
+        val originalMode = original.mode
+        val platformDefault = defaultModeOf(operation.shellName)
+        val alreadyApplied = if (requestedMode == AppOpMode.DEFAULT) {
+            // A stored MODE_DEFAULT is not the system default, so it is written over.
+            !original.isStored || originalMode == (platformDefault ?: AppOpMode.DEFAULT)
+        } else {
+            originalMode == requestedMode
+        }
+        if (alreadyApplied) {
             return AppOpModeChangeResult.Success(
                 originalMode = originalMode,
-                appliedMode = requestedMode,
+                appliedMode = originalMode,
             )
+        }
+        val writtenMode = if (requestedMode == AppOpMode.DEFAULT) {
+            platformDefault ?: requestedMode
+        } else {
+            requestedMode
         }
 
         // Before the first possible side effect, cancellation needs no rollback.
         currentCoroutineContext().ensureActive()
         var failurePhase = AppOpModeChangePhase.APPLY_REQUESTED
         try {
-            if (!setMode(packageName, operation, scope, requestedMode, userId)) {
+            if (!setMode(packageName, operation, scope, writtenMode, userId)) {
                 return restoreAfterFailedChange(
                     packageName = packageName,
                     operation = operation,
                     scope = scope,
-                    originalMode = originalMode,
+                    original = original,
                     primaryFailure = AppOpModeChangePhase.APPLY_REQUESTED,
                     observedMode = null,
                     userId = userId,
@@ -482,16 +525,24 @@ class AppOpsRepository(
             }
 
             failurePhase = AppOpModeChangePhase.VERIFY_REQUESTED
-            val observedMode = readMode(packageName, operation, scope, userId)
+            val observed = readWrittenMode(packageName, operation, scope, requestedMode, userId)
+            val observedMode = observed?.mode
             val usesPackageAllow = acceptUidDefaultForAllow && scope == AppOpScope.UID &&
                 requestedMode == AppOpMode.ALLOW && observedMode == AppOpMode.DEFAULT &&
                 readMode(packageName, operation, AppOpScope.PACKAGE, userId) == AppOpMode.ALLOW
-            if (observedMode == null || (observedMode != requestedMode && !usesPackageAllow)) {
+            val allowedInForeground = acceptForegroundForAllow && scope == AppOpScope.UID &&
+                requestedMode == AppOpMode.ALLOW && observedMode == AppOpMode.FOREGROUND &&
+                isRuntimePermissionOp(operation)
+            if (observedMode == null || (
+                    !usesPackageAllow && !allowedInForeground &&
+                        !holdsRequestedMode(packageName, operation, scope, observed, requestedMode, userId)
+                    )
+            ) {
                 return restoreAfterFailedChange(
                     packageName = packageName,
                     operation = operation,
                     scope = scope,
-                    originalMode = originalMode,
+                    original = original,
                     primaryFailure = AppOpModeChangePhase.VERIFY_REQUESTED,
                     observedMode = observedMode,
                     userId = userId,
@@ -512,7 +563,7 @@ class AppOpsRepository(
                         packageName = packageName,
                         operation = operation,
                         scope = scope,
-                        originalMode = originalMode,
+                        original = original,
                         primaryFailure = failurePhase,
                         observedMode = null,
                         userId = userId,
@@ -531,6 +582,65 @@ class AppOpsRepository(
         }
     }
 
+    /** Whether what was read back after a write is the setting that was asked for. */
+    private suspend fun holdsRequestedMode(
+        packageName: String,
+        operation: AppOpIdentifier,
+        scope: AppOpScope,
+        observed: StoredAppOpMode,
+        requestedMode: AppOpMode,
+        userId: Int?,
+    ): Boolean {
+        val platformDefault = defaultModeOf(operation.shellName)
+        if (requestedMode == AppOpMode.DEFAULT) {
+            return !observed.isStored ||
+                observed.mode == (platformDefault ?: AppOpMode.DEFAULT) ||
+                // Android derives this one from a while-in-use grant once nothing else is set.
+                (scope == AppOpScope.UID && isRuntimePermissionOp(operation) && observed.mode == AppOpMode.FOREGROUND)
+        }
+        if (observed.isStored) return observed.mode == requestedMode
+        if (observed.mode == requestedMode) return true
+        // Android drops a record that equals the platform's mode instead of storing it.
+        if (requestedMode != platformDefault) return false
+        // Without a UID mode the package mode decides.
+        return scope == AppOpScope.PACKAGE ||
+            readStoredMode(packageName, operation, AppOpScope.PACKAGE, userId)
+                ?.resolved(platformDefault) == requestedMode
+    }
+
+    /**
+     * Android puts the mode of a runtime-permission operation back on its own a
+     * moment after a write that contradicts the grant, so one read right after
+     * the write can still see the new mode. Such a write is read until two
+     * reads agree. Ignore at UID scope needs no wait: Android marks the
+     * permission along with it and derives the same mode. Allow and system
+     * default at package scope restrict nothing, so there is nothing to put back.
+     */
+    private suspend fun readWrittenMode(
+        packageName: String,
+        operation: AppOpIdentifier,
+        scope: AppOpScope,
+        requestedMode: AppOpMode,
+        userId: Int?,
+    ): StoredAppOpMode? {
+        var last = readStoredMode(packageName, operation, scope, userId)
+        val lasts = when (scope) {
+            AppOpScope.UID -> requestedMode == AppOpMode.IGNORE
+            AppOpScope.PACKAGE -> requestedMode == AppOpMode.ALLOW || requestedMode == AppOpMode.DEFAULT
+        }
+        if (lasts || !isRuntimePermissionOp(operation)) return last
+        repeat(MAX_SETTLE_READS) {
+            delay(settleMillis)
+            val next = readStoredMode(packageName, operation, scope, userId)
+            if (next == last) return next
+            last = next
+        }
+        return last
+    }
+
+    private fun isRuntimePermissionOp(operation: AppOpIdentifier): Boolean =
+        AppOpRuntimePermissionCatalog.permissionForDerivedUidMode(AppOpNames.shellName(operation.shellName)) != null
+
     /**
      * The write already happened, so a cancelled caller still records it, and a
      * log that cannot be written does not turn the write into a failure.
@@ -544,7 +654,10 @@ class AppOpsRepository(
         appliedMode: AppOpMode,
     ) {
         if (originalMode == appliedMode) return
-        val change = AppOpModeChange(packageName, userId, operation, scope, originalMode, appliedMode)
+        val change = AppOpModeChange(
+            packageName, userId, operation, scope, originalMode, appliedMode,
+            platformDefault = defaultModeOf(operation.shellName),
+        )
         withContext(NonCancellable) {
             try {
                 onModeChanged(change)
@@ -559,12 +672,16 @@ class AppOpsRepository(
         packageName: String,
         operation: AppOpIdentifier,
         scope: AppOpScope,
-        originalMode: AppOpMode,
+        original: StoredAppOpMode,
         primaryFailure: AppOpModeChangePhase,
         observedMode: AppOpMode?,
         userId: Int?,
     ): AppOpModeChangeResult.Failure {
-        if (!setMode(packageName, operation, scope, originalMode, userId)) {
+        val originalMode = original.mode
+        val platformDefault = defaultModeOf(operation.shellName)
+        // An absent record comes back by writing the platform's mode. At UID scope
+        // MODE_DEFAULT would also leave the permission marked as revoked.
+        if (!setMode(packageName, operation, scope, original.resolved(platformDefault), userId)) {
             return AppOpModeChangeResult.Failure(
                 phase = AppOpModeChangePhase.RESTORE_ORIGINAL,
                 originalMode = originalMode,
@@ -574,9 +691,7 @@ class AppOpsRepository(
         }
 
         val restoredMode = readMode(packageName, operation, scope, userId)
-        if (restoredMode != originalMode &&
-            !isSameEffectiveMode(operation, originalMode, restoredMode)
-        ) {
+        if (!SystemDefaultMode.equivalent(originalMode, restoredMode, platformDefault)) {
             return AppOpModeChangeResult.Failure(
                 phase = AppOpModeChangePhase.VERIFY_RESTORED,
                 originalMode = originalMode,
@@ -593,25 +708,6 @@ class AppOpsRepository(
         )
     }
 
-    /**
-     * A record that holds the operation's own default mode acts like no record
-     * at all. Android keeps such a record for runtime-permission operations: a
-     * package write it refuses leaves one behind, and a reset to default then
-     * reads back as that mode instead of default.
-     */
-    private fun isSameEffectiveMode(
-        operation: AppOpIdentifier,
-        first: AppOpMode,
-        second: AppOpMode?,
-    ): Boolean {
-        val other = when {
-            first == AppOpMode.DEFAULT -> second
-            second == AppOpMode.DEFAULT -> first
-            else -> return false
-        } ?: return false
-        return other == defaultModeOf(operation.shellName)
-    }
-
     private suspend fun applyRevokedCompatInTransaction(
         packageName: String,
         uid: Int,
@@ -622,8 +718,8 @@ class AppOpsRepository(
     ): AppOpModeChangeResult? {
         val revoke = when (requestedMode) {
             AppOpMode.IGNORE -> true
-            AppOpMode.ALLOW, AppOpMode.FOREGROUND -> false
-            AppOpMode.DENY, AppOpMode.DEFAULT, AppOpMode.ASK -> return null
+            AppOpMode.ALLOW, AppOpMode.FOREGROUND, AppOpMode.DEFAULT -> false
+            AppOpMode.DENY, AppOpMode.ASK -> return null
         }
         val userId = uid / PER_USER_UID_RANGE
         val original = readPermissionState(packageName, userId, permissionName)
@@ -648,18 +744,25 @@ class AppOpsRepository(
             }
 
             failurePhase = AppOpModeChangePhase.VERIFY_REQUESTED
-            val observedMode = readMode(
-                packageName, operation, AppOpScope.UID, requestedUserId,
-            )
             // Clearing the flag hands the mode back to Android, which derives
             // allow or foreground from the grant. Either lifts the restriction.
-            val verified = if (revoke) {
-                observedMode == AppOpMode.IGNORE
+            fun isVerified(mode: AppOpMode?) = if (revoke) {
+                mode == AppOpMode.IGNORE
             } else {
-                observedMode != null &&
-                    observedMode != AppOpMode.IGNORE &&
-                    observedMode != AppOpMode.DENY
+                mode != null && mode != AppOpMode.IGNORE && mode != AppOpMode.DENY
             }
+            var observedMode = readMode(
+                packageName, operation, AppOpScope.UID, requestedUserId,
+            )
+            // Android derives the mode a moment after the flag changes.
+            for (attempt in 1..MAX_SETTLE_READS) {
+                if (isVerified(observedMode)) break
+                delay(settleMillis)
+                observedMode = readMode(
+                    packageName, operation, AppOpScope.UID, requestedUserId,
+                )
+            }
+            val verified = isVerified(observedMode)
             if (!verified || observedMode == null) {
                 return restoreRevokedCompat(
                     packageName, userId, operation, permissionName,
@@ -808,8 +911,42 @@ class AppOpsRepository(
         scope: AppOpScope,
         userId: Int? = null,
         uid: Int? = null,
+    ): AppOpMode? = readStoredMode(packageName, operation, scope, userId, uid)?.mode
+
+    /** The mode Android gives [operation] while none is stored, or null when unknown. */
+    fun platformDefault(operation: AppOpIdentifier): AppOpMode? = defaultModeOf(operation.shellName)
+
+    /**
+     * The mode in force where [scope] is meant to decide, for checking a setting
+     * later. An absent record reads as the platform's mode, so
+     * [AppOpMode.DEFAULT] is a stored `MODE_DEFAULT`.
+     *
+     * With [effective] the other scope counts as Android counts it: a UID mode
+     * outweighs the package mode, and without one the package mode decides.
+     */
+    suspend fun readResolvedMode(
+        packageName: String,
+        operation: AppOpIdentifier,
+        scope: AppOpScope,
+        effective: Boolean,
     ): AppOpMode? {
-        structuredReads?.mode(packageName, operation.shellName, scope, userId, uid)
+        val platformDefault = defaultModeOf(operation.shellName)
+        if (!effective) {
+            return readStoredMode(packageName, operation, scope)?.resolved(platformDefault)
+        }
+        val uidMode = readStoredMode(packageName, operation, AppOpScope.UID) ?: return null
+        if (uidMode.isStored) return uidMode.mode
+        return readStoredMode(packageName, operation, AppOpScope.PACKAGE)?.resolved(platformDefault)
+    }
+
+    private suspend fun readStoredMode(
+        packageName: String,
+        operation: AppOpIdentifier,
+        scope: AppOpScope,
+        userId: Int? = null,
+        uid: Int? = null,
+    ): StoredAppOpMode? {
+        structuredReads?.storedMode(packageName, operation.shellName, scope, userId, uid)
             ?.let { return it }
         val result = catchBackendFailure {
             if (userId == null) {
@@ -829,9 +966,9 @@ class AppOpsRepository(
                 entry.scope == scope &&
                     entry.name.equals(operation.shellName, ignoreCase = true)
             }
-            ?: return AppOpMode.DEFAULT
+            ?: return StoredAppOpMode.Absent
 
-        return AppOpMode.fromShellValue(scopedEntry.mode)
+        return AppOpMode.fromShellValue(scopedEntry.mode)?.let { StoredAppOpMode(it, isStored = true) }
     }
 
     private suspend fun setMode(
@@ -873,5 +1010,8 @@ class AppOpsRepository(
     private companion object {
         /** Android's `UserHandle.PER_USER_RANGE`. */
         const val PER_USER_UID_RANGE = 100_000
+
+        const val SETTLE_MILLIS = 250L
+        const val MAX_SETTLE_READS = 6
     }
 }

@@ -68,7 +68,9 @@ class GuardController internal constructor(
         context.packageManager.getPackagesForUid(uid)?.toList().orEmpty()
     }
     private val foregroundStates = ForegroundStateProbe(privilegedServiceClient)
-    private val checker = GuardChecker(readMode = ::readMode, restore = ::restore, isOnScreen = ::isOnScreen)
+    private val checker = GuardChecker(readMode = ::readMode, restore = ::restore, isOnScreen = ::isOnScreen,
+        platformDefaultOf = { appOpsRepository.platformDefault(it.identifier) },
+    )
     private val mutableRestores = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** Emits after a check wrote a guarded mode back, so open pages can reload what they show. */
@@ -283,9 +285,18 @@ class GuardController internal constructor(
         }
     }
 
-    private suspend fun readMode(rule: GuardRule): AppOpMode? =
-        appOpsRepository.readMode(rule.packageName, rule.identifier, rule.scope)
-            ?: if (privilegedServiceClient.ensureConnected()) appOpsRepository.readMode(rule.packageName, rule.identifier, rule.scope) else null
+    /**
+     * The mode in force, as [restore] judges it, so a rule at package scope that
+     * a UID mode already meets is not restored again and again. System default
+     * is a reset of the rule's own scope and is checked there.
+     */
+    private suspend fun readMode(rule: GuardRule): AppOpMode? {
+        suspend fun read() = appOpsRepository.readResolvedMode(
+            rule.packageName, rule.identifier, rule.scope,
+            effective = rule.expectedMode != AppOpMode.DEFAULT,
+        )
+        return read() ?: if (privilegedServiceClient.ensureConnected()) read() else null
+    }
 
     /** Not on screen when the backend cannot be reached or the state cannot be read, so the restore goes ahead. */
     private suspend fun isOnScreen(rule: GuardRule): Boolean {
@@ -326,7 +337,10 @@ class GuardController internal constructor(
             "Guard restore. package=${rule.packageName}, operation=${rule.stableOperationName}, " +
                 "result=${outcome.result::class.java.simpleName}",
         )
-        return outcome.result is AppOpModeChangeResult.Success
+        val result = outcome.result as? AppOpModeChangeResult.Success ?: return false
+        // Where the grant allows no more than Foreground, the write changed nothing.
+        return rule.expectedMode != AppOpMode.ALLOW || result.appliedMode != AppOpMode.FOREGROUND ||
+            result.originalMode != AppOpMode.FOREGROUND
     }
 
     private val GuardRule.identifier: AppOpIdentifier

@@ -52,6 +52,7 @@ internal data class TemporaryAllow(
     /** Returns true when the record can be removed. The caller holds the device write queue. */
     suspend fun restoreIfStillAllowed(
         observed: AppOpMode?,
+        /** The package mode, where an absent record reads as the platform's mode. */
         readPackageMode: suspend () -> AppOpMode? = { null },
         restore: suspend (AppOpScope, AppOpMode) -> Boolean,
     ): Boolean {

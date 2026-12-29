@@ -23,15 +23,20 @@ data class OpStates(
             )
 
     /**
-     * The mode stored at [scope], [AppOpMode.DEFAULT] where none is stored and
+     * The mode stored at [scope], [platformDefault] where none is stored and
      * null where the stored mode has no known name.
      */
-    fun modeAt(uid: Int, packageName: String, scope: AppOpScope): AppOpMode? {
+    fun modeAt(
+        uid: Int,
+        packageName: String,
+        scope: AppOpScope,
+        platformDefault: AppOpMode? = null,
+    ): AppOpMode? {
         val raw = when (scope) {
             AppOpScope.UID -> uidModes[uid]
             AppOpScope.PACKAGE -> packageModes[uid to packageName]
         }
-        return if (raw == null) AppOpMode.DEFAULT else AppOpMode.fromShellValue(raw)
+        return if (raw == null) platformDefault ?: AppOpMode.DEFAULT else AppOpMode.fromShellValue(raw)
     }
 
     private fun effective(rawMode: String, scope: AppOpScope) = EffectiveOpState(

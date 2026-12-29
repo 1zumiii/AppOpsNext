@@ -23,6 +23,13 @@ object AppOpRuntimePermissionCatalog {
 
     internal fun controlFor(operation: String): String? = controllingOperations[operation]
 
+    /**
+     * The operation to read and write for a change of [operation]: its
+     * controller where it has one, as Android keeps no separate mode for it.
+     */
+    internal fun writableOperation(operation: String): String =
+        controlFor(AppOpNames.shellName(operation)) ?: operation
+
     /** Runtime permission whose system-derived UID mode can explain this operation. */
     internal fun permissionForDerivedUidMode(operation: String): String? =
         permissionsByOperation[operation] ?: additionalRuntimePermissionsByOperation[operation]
@@ -112,6 +119,7 @@ object AppOpRuntimePermissionCatalog {
         "COARSE_LOCATION_SOURCE" to "COARSE_LOCATION",
         "FINE_LOCATION_SOURCE" to "FINE_LOCATION",
         "READ_ICC_SMS" to "READ_SMS",
+        "WRITE_ICC_SMS" to "WRITE_SMS",
         "RECEIVE_EMERGENCY_BROADCAST" to "RECEIVE_SMS",
         "ACTIVITY_RECOGNITION_SOURCE" to "ACTIVITY_RECOGNITION",
     )

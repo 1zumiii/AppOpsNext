@@ -7,11 +7,14 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.IBinder
 import dev.izumi.appopsnext.AppOpsNextApplication
+import dev.izumi.appopsnext.privilege.PrivilegeAccess
+import dev.izumi.appopsnext.privilege.WorkingMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -92,10 +95,24 @@ class AppOpsMonitorService : Service() {
                 return@launch
             }
             if (checkingRequested) return@launch
+            awaitAccess()
             if (controller.start().isFailure) stopSelf(latestStartId)
             else controller.refreshNotifications()
         }
         return START_STICKY
+    }
+
+    /**
+     * A process the system started again gets here before Shizuku has handed
+     * over its binder or the root manager has answered. Without access in the
+     * end the start fails and says why.
+     */
+    private suspend fun awaitAccess() {
+        if (PrivilegeAccess.ensureReady(ROOT_TIMEOUT_MILLIS)) return
+        if (PrivilegeAccess.mode != WorkingMode.SHIZUKU) return
+        withTimeoutOrNull(SHIZUKU_TIMEOUT_MILLIS) {
+            while (!PrivilegeAccess.isReady()) delay(SHIZUKU_POLL_MILLIS)
+        }
     }
 
     private fun postForeground(checking: Boolean, headsUp: Boolean) {
@@ -138,6 +155,9 @@ class AppOpsMonitorService : Service() {
         const val ACTION_CLEAR = "dev.izumi.appopsnext.monitor.CLEAR"
         private const val EXTRA_CHECKING = "checking"
         private const val STOP_TIMEOUT_MILLIS = 5_000L
+        private const val ROOT_TIMEOUT_MILLIS = 60_000L
+        private const val SHIZUKU_TIMEOUT_MILLIS = 5_000L
+        private const val SHIZUKU_POLL_MILLIS = 250L
 
         /**
          * The last heads-up setting this process saw, so the foreground

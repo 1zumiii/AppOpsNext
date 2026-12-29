@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.izumi.appopsnext.R
+import dev.izumi.appopsnext.appops.AppOpRuntimePermissionCatalog
 import dev.izumi.appopsnext.appops.model.AppOpEntry
 import dev.izumi.appopsnext.appops.model.AppOpNames
 import dev.izumi.appopsnext.appops.model.AppOpScope
@@ -18,7 +19,15 @@ data class AppOpDisplayItem(
     val scope: AppOpScope,
     val priority: Int,
     val isImplicitDefault: Boolean,
-)
+) {
+    /** The operation whose mode decides this one, or null when this one stands alone. */
+    val controllingOperation: String?
+        get() = AppOpRuntimePermissionCatalog.controlFor(AppOpNames.shellName(operationName))
+
+    /** The operation a change of this row writes, which is also the one its mode comes from. */
+    val writableOperation: String
+        get() = AppOpRuntimePermissionCatalog.writableOperation(operationName)
+}
 
 data class KnownAppOp(
     val stableName: String,
@@ -95,6 +104,16 @@ object AppOpDisplayCatalog {
                         )
                     },
             )
+            .map { item ->
+                // The mode in force is the controller's. A mode of its own has no effect.
+                val controller = item.controllingOperation ?: return@map item
+                val entry = explicitItems[normalize(controller)]
+                item.copy(
+                    mode = entry?.mode ?: "default",
+                    scope = entry?.scope ?: AppOpScope.PACKAGE,
+                    isImplicitDefault = entry == null,
+                )
+            }
             .map { item ->
                 LabelledAppOp(
                     item = item,

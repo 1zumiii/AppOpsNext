@@ -44,6 +44,11 @@ class AppOpsMonitorController(
      * given packages first. Only a selection that names one asks.
      */
     private val probeVendorOps: suspend (Collection<String>) -> Set<Int> = { emptySet() },
+    /**
+     * Connects and reads the platform's operation table, which names operations
+     * newer than the built-in one. Only a selection that needs it asks.
+     */
+    private val loadOpTable: suspend () -> Unit = {},
 ) {
     private val foregroundStates = ForegroundStateProbe(gateway)
     private val client = AppOpsMonitorClient()
@@ -62,6 +67,8 @@ class AppOpsMonitorController(
      */
     @Volatile
     private var lastRegistryLines: List<String> = emptyList()
+    @Volatile
+    private var lastRegistryFailure: String? = null
 
     val status = mutableStatus.asStateFlow()
     val failure = mutableFailure.asStateFlow()
@@ -113,15 +120,15 @@ class AppOpsMonitorController(
         withContext(Dispatchers.IO) {
             try {
                 Result.success(lifecycle.start { session ->
-                    val targets = targetsRepository.targets.first()
-                    val names = targets.flatMapTo(mutableSetOf()) { it.operationNames }
+                    val selected = targetsRepository.targets.first()
+                    val names = selected.flatMapTo(mutableSetOf()) { it.operationNames }
                     // A selection of standard operations alone never reads anything
                     // extra, so such a session starts as it always has.
                     if (names.any(MonitorOpCodes::isVendor)) {
                         // A failed read leaves the private operations without a
                         // code, which the check below reports like any unknown one.
                         val offered = try {
-                            probeVendorOps(targets.map(MonitorTarget::packageName))
+                            probeVendorOps(selected.map(MonitorTarget::packageName))
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -134,11 +141,29 @@ class AppOpsMonitorController(
                             DiagnosticLogTier.IMPORTANT,
                         )
                     }
-                    val split = MonitorOpCodes.split(names)
+                    var split = MonitorOpCodes.split(names)
+                    // A process the system restarted gets here before the backend connects.
+                    if (split.unknown.isNotEmpty()) {
+                        try {
+                            loadOpTable()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            diagnosticLog.warning(LOG_SOURCE, "Operation table unavailable: ${error.message}")
+                        }
+                        split = MonitorOpCodes.split(names)
+                    }
+                    val skipped = split.unknown.sorted()
+                    if (skipped.isNotEmpty()) {
+                        diagnosticLog.warning(LOG_SOURCE, "Operations without a watch code are left out: $skipped")
+                    }
+                    val targets = MonitorOpCodes.watchable(selected, skipped)
                     val codes = split.standard
                     val vendorCodes = split.vendor
-                    check(codes.isNotEmpty() || vendorCodes.isNotEmpty()) { "No operations are selected" }
-                    check(split.unknown.isEmpty()) { "Some selected operations have no known watch code" }
+                    check(names.isNotEmpty()) { "No operations are selected" }
+                    check(codes.isNotEmpty() || vendorCodes.isNotEmpty()) {
+                        "None of the selected operations has a known watch code"
+                    }
                     val watchedOperations = targets.associate { it.packageName to it.operationNames }
                     val defaultHeadsUp = settingsRepository.settings.first().monitorHeadsUp
                     // Settings for a point that is no longer watched are kept in
@@ -220,8 +245,8 @@ class AppOpsMonitorController(
                             hasStandard = codes.isNotEmpty(),
                             registration = registration,
                             watchedPackages = targets.size,
-                            watchedOperations = names.size,
-                        )
+                            watchedOperations = names.size - skipped.size,
+                        ).copy(skippedOperations = skipped)
                         diagnosticLog.info(
                             LOG_SOURCE,
                             "Monitor registered. status=$result, " +
@@ -425,6 +450,7 @@ class AppOpsMonitorController(
         // standard watches only.
         var vendorRegistry: Map<AccessWatchKind, Set<Int>>? = null
         val registryLines = mutableListOf<String>()
+        var registryFailure: String? = null
         val result = try {
             val snapshot = watchers.read()
             if (vendorOutcomes.isNotEmpty()) vendorRegistry = snapshot.vendorCodes(PrivilegeAccess.uid())
@@ -435,7 +461,10 @@ class AppOpsMonitorController(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            diagnosticLog.warning(LOG_SOURCE, "Watcher registry unavailable: ${error.message}")
+            // The watchdog meets the same failure every few minutes while Shizuku is away.
+            val message = "Watcher registry unavailable: ${error.message}"
+            if (!periodic || message != lastRegistryFailure) diagnosticLog.warning(LOG_SOURCE, message)
+            registryFailure = message
             WatchRegistration.UNKNOWN
         }
         val vendorOps = if (vendorOutcomes.isEmpty()) {
@@ -457,6 +486,7 @@ class AppOpsMonitorController(
             }
         }
         lastRegistryLines = registryLines
+        lastRegistryFailure = registryFailure
         lifecycle.publish(session) {
             mutableStatus.value = mutableStatus.value?.copy(registry = result, vendorOps = vendorOps)
             if (result == WatchRegistration.CONFIRMED) sessionData?.registryConfirmed = true

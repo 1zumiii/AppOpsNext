@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.appops.binder
 
+import dev.izumi.appopsnext.appops.StoredAppOpMode
 import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpEntry
 import dev.izumi.appopsnext.appops.model.PackageOpsSnapshot
@@ -52,10 +53,13 @@ internal object StructuredOpsMapper {
     }
 
     /** A missing record is the default mode, as with the text read. */
-    fun mode(records: List<RawPackageOps>, code: Int): AppOpMode? {
+    fun mode(records: List<RawPackageOps>, code: Int): AppOpMode? = storedMode(records, code)?.mode
+
+    fun storedMode(records: List<RawPackageOps>, code: Int): StoredAppOpMode? {
         val entry = records.flatMap { it.ops }.firstOrNull { it.code == code }
-            ?: return AppOpMode.DEFAULT
+            ?: return StoredAppOpMode.Absent
         return modeName(entry.mode)?.let(AppOpMode::fromShellValue)
+            ?.let { StoredAppOpMode(it, isStored = true) }
     }
 
     /** Matches [dev.izumi.appopsnext.appops.parser.OpStatesParser]: only UIDs of [userId]. */

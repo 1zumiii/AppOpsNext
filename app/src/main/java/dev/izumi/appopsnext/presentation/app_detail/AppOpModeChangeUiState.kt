@@ -16,6 +16,10 @@ data class AppOpModeChangeRequest(
     /** Null for the user this app runs in. */
     val userId: Int? = null,
     val appLabel: String = packageName,
+    /** The operation the user picked, where [operationName] controls it and is written instead. */
+    val controlledOperation: String? = null,
+    /** The operation restricted along with this one, see [dev.izumi.appopsnext.appops.CompanionRestriction]. */
+    val alsoRestricts: String? = null,
 ) {
     internal val canAllowTemporarily: Boolean
         get() = userId == null && requestedMode == AppOpMode.ALLOW && !runtimePermissionDenied &&

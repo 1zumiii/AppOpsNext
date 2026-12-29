@@ -3,6 +3,7 @@ package dev.izumi.appopsnext.appops
 import dev.izumi.appopsnext.appops.command.AppOpMode
 import dev.izumi.appopsnext.appops.model.AppOpModeChangePhase
 import dev.izumi.appopsnext.appops.model.AppOpModeChangeResult
+import dev.izumi.appopsnext.appops.model.AppOpNames
 import dev.izumi.appopsnext.appops.model.AppOpScope
 import dev.izumi.appopsnext.appops.model.AppOpsRestorationStatus
 
@@ -23,7 +24,12 @@ class RevokedCompatRetry(
 )
 
 /**
- * Retries a rejected AppOps write through the alternate system scope.
+ * Writes a mode at the scope where it takes effect, and retries a rejected
+ * write through the alternate one.
+ *
+ * Android ignores the package mode while a UID mode is set, so a package write
+ * goes to the UID in that case. A restriction of a runtime-permission operation
+ * goes there first too, since Android puts its package mode back on its own.
  *
  * UID fallback is allowed only when the UID belongs exclusively to the target
  * package. This prevents a transparent retry from changing sibling packages
@@ -32,6 +38,14 @@ class RevokedCompatRetry(
  */
 class AdaptiveScopeModeChangeExecutor(
     private val writeMemory: RevokedCompatWriteMemory = RevokedCompatWriteMemory(),
+    /** Off for a temporary Allow, which can put back one scope only. */
+    private val liftsPackageMode: Boolean = true,
+    /**
+     * Whether the app holds a permission, null when unknown. With it, a reset
+     * at package scope also clears a UID restriction that would keep the app
+     * blocked. Without it, the reset stays in its own scope.
+     */
+    private val permissionGrant: (suspend (packageName: String, uid: Int, permission: String) -> Boolean?)? = null,
     private val packagesForUid: (Int) -> List<String>,
 ) {
     private val revokedCompatExecutor = RevokedCompatFallbackExecutor()
@@ -76,15 +90,20 @@ class AdaptiveScopeModeChangeExecutor(
             // Grant or flag state changed. Re-evaluate the normal write path.
             writeMemory.forget(packageName, uid, retry.operationName)
         }
+        val derivingPermission = retry?.let {
+            AppOpRuntimePermissionCatalog.permissionForDerivedUidMode(AppOpNames.shellName(it.operationName))
+        }
         val scopeOutcome = executeScopes(
-            packageName, uid, preferredScope, requestedMode, readMode, applyMode,
+            packageName, uid, preferredScope, requestedMode, derivingPermission, readMode, applyMode,
         )
         revokedCompatRetry ?: return scopeOutcome
 
         val flagOutcome = revokedCompatExecutor.execute(
             operationName = revokedCompatRetry.operationName,
             requestedMode = requestedMode,
-            canAffectUid = canAffectUid,
+            // A reset at package scope that failed there must not lift the UID restriction.
+            canAffectUid = canAffectUid &&
+                (requestedMode != AppOpMode.DEFAULT || scopeOutcome.appliedScope == AppOpScope.UID),
             appOpsResult = scopeOutcome.result,
             applyFlag = revokedCompatRetry.apply,
         )
@@ -113,19 +132,47 @@ class AdaptiveScopeModeChangeExecutor(
         uid: Int,
         preferredScope: AppOpScope,
         requestedMode: AppOpMode,
+        derivingPermission: String?,
         readMode: suspend (AppOpScope) -> AppOpMode?,
         applyMode: suspend (AppOpScope) -> AppOpModeChangeResult,
     ): AdaptiveScopeModeChangeOutcome {
         val alternateScope = preferredScope.alternate()
-        if (
-            preferredScope == AppOpScope.PACKAGE &&
-            requestedMode != AppOpMode.DEFAULT &&
-            readMode(alternateScope) == requestedMode
-        ) {
-            return alreadySatisfied(
-                mode = requestedMode,
-                scope = alternateScope,
-            )
+        if (preferredScope == AppOpScope.PACKAGE && requestedMode == AppOpMode.DEFAULT) {
+            resetUidRestriction(packageName, uid, derivingPermission, readMode, applyMode)?.let { return it }
+        }
+        if (preferredScope == AppOpScope.PACKAGE && requestedMode != AppOpMode.DEFAULT) {
+            val uidMode = readMode(AppOpScope.UID)
+            if (uidMode == requestedMode) {
+                return alreadySatisfied(
+                    mode = requestedMode,
+                    scope = AppOpScope.UID,
+                )
+            }
+            val covered = uidMode != null && uidMode != AppOpMode.DEFAULT
+            val canUseUid = canUseScope(packageName, uid, AppOpScope.UID)
+            if (covered && !canUseUid) {
+                // Granted while in use, the permission is allowed as far as Android goes.
+                val allowed = derivingPermission != null &&
+                    requestedMode == AppOpMode.ALLOW && uidMode == AppOpMode.FOREGROUND
+                return if (allowed) alreadySatisfied(uidMode, AppOpScope.UID) else coveredBySharedUid(uidMode)
+            }
+            val restricts = requestedMode != AppOpMode.ALLOW
+            if (covered || (derivingPermission != null && restricts && canUseUid)) {
+                val outcome = applyAtUid(requestedMode, readMode, applyMode, fallbackAttempted = true)
+                // Nothing at package scope can take effect under a UID mode.
+                if (covered || !outcome.result.isSafeScopeRejection()) return outcome
+                return AdaptiveScopeModeChangeOutcome(
+                    result = applyMode(AppOpScope.PACKAGE),
+                    appliedScope = AppOpScope.PACKAGE,
+                    fallbackAttempted = true,
+                )
+            }
+        }
+        if (preferredScope == AppOpScope.UID) {
+            // An explicit UID mode takes precedence over the package mode. If a
+            // UID write is rejected, changing the covered package record cannot
+            // satisfy the requested effective state.
+            return applyAtUid(requestedMode, readMode, applyMode, fallbackAttempted = false)
         }
 
         val initialResult = applyMode(preferredScope)
@@ -137,12 +184,9 @@ class AdaptiveScopeModeChangeExecutor(
             )
         }
 
-        // An explicit UID mode takes precedence over the package mode. If a
-        // UID write is rejected, changing the covered package record cannot
-        // satisfy the requested effective state.
         // DEFAULT clears a record in the requested scope. An absent/default
         // alternate record cannot prove that this reset succeeded.
-        if (preferredScope == AppOpScope.UID || requestedMode == AppOpMode.DEFAULT) {
+        if (requestedMode == AppOpMode.DEFAULT) {
             return AdaptiveScopeModeChangeOutcome(
                 result = initialResult,
                 appliedScope = preferredScope,
@@ -171,6 +215,65 @@ class AdaptiveScopeModeChangeExecutor(
             fallbackAttempted = true,
         )
     }
+
+    /**
+     * Allow at UID scope leaves no UID mode behind where Allow is the
+     * platform's own mode, and the package mode decides again. A restriction
+     * still set there is lifted first, while the UID mode covers it.
+     */
+    private suspend fun applyAtUid(
+        requestedMode: AppOpMode,
+        readMode: suspend (AppOpScope) -> AppOpMode?,
+        applyMode: suspend (AppOpScope) -> AppOpModeChangeResult,
+        fallbackAttempted: Boolean,
+    ): AdaptiveScopeModeChangeOutcome {
+        if (requestedMode == AppOpMode.ALLOW && liftsPackageMode) {
+            val packageMode = readMode(AppOpScope.PACKAGE)
+            if (packageMode != null && packageMode != AppOpMode.DEFAULT && packageMode != AppOpMode.ALLOW) {
+                val lifted = applyMode(AppOpScope.PACKAGE)
+                if (lifted is AppOpModeChangeResult.Failure) {
+                    return AdaptiveScopeModeChangeOutcome(lifted, AppOpScope.PACKAGE, fallbackAttempted)
+                }
+            }
+        }
+        return AdaptiveScopeModeChangeOutcome(applyMode(AppOpScope.UID), AppOpScope.UID, fallbackAttempted)
+    }
+
+    /**
+     * Clears a UID restriction that covers the package mode being reset. Null
+     * when there is none, or when it is Android's own answer to a permission
+     * the app does not hold, which is the system default already.
+     */
+    private suspend fun resetUidRestriction(
+        packageName: String,
+        uid: Int,
+        derivingPermission: String?,
+        readMode: suspend (AppOpScope) -> AppOpMode?,
+        applyMode: suspend (AppOpScope) -> AppOpModeChangeResult,
+    ): AdaptiveScopeModeChangeOutcome? {
+        val isGranted = permissionGrant ?: return null
+        val uidMode = readMode(AppOpScope.UID)
+        if (uidMode != AppOpMode.IGNORE && uidMode != AppOpMode.DENY) return null
+        if (derivingPermission != null && isGranted(packageName, uid, derivingPermission) == false) return null
+        if (!canUseScope(packageName, uid, AppOpScope.UID)) return coveredBySharedUid(uidMode)
+        // The package record goes first, while the UID mode still covers it.
+        val packageReset = applyMode(AppOpScope.PACKAGE)
+        if (packageReset is AppOpModeChangeResult.Failure) {
+            return AdaptiveScopeModeChangeOutcome(packageReset, AppOpScope.PACKAGE, fallbackAttempted = false)
+        }
+        return AdaptiveScopeModeChangeOutcome(applyMode(AppOpScope.UID), AppOpScope.UID, fallbackAttempted = true)
+    }
+
+    private fun coveredBySharedUid(uidMode: AppOpMode) = AdaptiveScopeModeChangeOutcome(
+        result = AppOpModeChangeResult.Failure(
+            phase = AppOpModeChangePhase.COVERED_BY_SHARED_UID,
+            originalMode = uidMode,
+            observedMode = uidMode,
+            restorationStatus = AppOpsRestorationStatus.NOT_REQUIRED,
+        ),
+        appliedScope = AppOpScope.PACKAGE,
+        fallbackAttempted = false,
+    )
 
     private fun alreadySatisfied(
         mode: AppOpMode,

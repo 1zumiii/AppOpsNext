@@ -114,6 +114,7 @@ internal class TemporaryAllowController(
                     preferredScope = scope,
                     shownOriginal = shownOriginal,
                     readMode = { readMode(target, it) },
+                    packageAllows = { readPackageMode(target) == AppOpMode.ALLOW },
                     stage = ::prepareRecovery,
                     clear = repository::remove,
                     save = repository::put,
@@ -196,7 +197,7 @@ internal class TemporaryAllowController(
             val observed = readMode(target, updated.scope)
             val finished = updated.restoreIfStillAllowed(
                 observed,
-                readPackageMode = { readMode(target, AppOpScope.PACKAGE) },
+                readPackageMode = { readPackageMode(target) },
             ) { scope, original ->
                 transaction.changeMode(
                     target.packageName, target.identifier, scope, requireNotNull(observed), original,
@@ -207,6 +208,9 @@ internal class TemporaryAllowController(
             finished
         }
     }
+
+    private suspend fun readPackageMode(target: GuardWriteTarget): AppOpMode? =
+        appOps.readResolvedMode(target.packageName, target.identifier, AppOpScope.PACKAGE, effective = false)
 
     private suspend fun prepareRecovery(entry: TemporaryAllow): Boolean {
         try {

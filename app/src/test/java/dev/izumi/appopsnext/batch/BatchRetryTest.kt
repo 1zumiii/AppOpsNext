@@ -59,4 +59,14 @@ class BatchRetryTest {
 
         assertEquals(listOf(failure, success), merged.results.map { it.result })
     }
+
+    /** The result list crashes on a repeated key. */
+    @Test
+    fun theSameChangeInTheMainSpaceAndACloneHasItsOwnKey() {
+        val main = target("a")
+        val clone = main.copy(uid = 99_910_000, userId = 999)
+        val targets = listOf(main, clone, main.copy(preferredScope = AppOpScope.UID), target("a", "android:record_audio"))
+
+        assertEquals(targets.size, targets.map { it.key }.toSet().size)
+    }
 }

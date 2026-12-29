@@ -1,5 +1,6 @@
 package dev.izumi.appopsnext.guard
 
+import dev.izumi.appopsnext.appops.SystemDefaultMode
 import dev.izumi.appopsnext.appops.command.AppOpMode
 
 /**
@@ -61,6 +62,8 @@ class GuardChecker(
     /** Asked only when a rule waits for its app to leave; false when it cannot tell. */
     private val isOnScreen: suspend (GuardRule) -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The mode the platform gives the rule's operation while none is stored, null when unknown. */
+    private val platformDefaultOf: (GuardRule) -> AppOpMode? = { null },
 ) {
     data class Result(
         val states: Map<String, GuardRuleState>,
@@ -90,7 +93,7 @@ class GuardChecker(
                 restoreTimes = GuardRestorePolicy.recent(previous.restoreTimes, now),
                 heldOnScreen = false,
             )
-            if (observed == rule.expectedMode) {
+            if (SystemDefaultMode.stillHolds(rule.expectedMode, observed, platformDefaultOf(rule))) {
                 updated[rule.id] = state.copy(lastObserved = observed, driftSince = null)
                 continue
             }

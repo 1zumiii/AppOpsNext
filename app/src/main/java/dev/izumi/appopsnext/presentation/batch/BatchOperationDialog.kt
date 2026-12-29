@@ -40,6 +40,9 @@ import dev.izumi.appopsnext.appops.model.AppOpModeChangeResult
 import dev.izumi.appopsnext.appops.model.AppOpsRestorationStatus
 import dev.izumi.appopsnext.batch.model.BatchOperationItemResult
 import dev.izumi.appopsnext.presentation.app_detail.AppOpDisplayCatalog
+import dev.izumi.appopsnext.presentation.app_detail.CompanionRestrictionWarning
+import dev.izumi.appopsnext.presentation.app_detail.ControlledOperationWarning
+import dev.izumi.appopsnext.appops.CompanionRestriction
 
 @Composable
 fun BatchOperationDialog(
@@ -85,6 +88,11 @@ fun BatchOperationDialog(
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        state.request.controlledOperations.forEach { ControlledOperationWarning(it) }
+                        state.request.restrictedAlong.forEach { operation ->
+                            CompanionRestriction.companionOf(operation, AppOpMode.IGNORE)
+                                ?.let { CompanionRestrictionWarning(operation, it) }
+                        }
                         if (state.request.affectedPackages.isNotEmpty()) {
                             Text(
                                 text = stringResource(
@@ -204,6 +212,16 @@ fun BatchOperationDialog(
                         ),
                         fontWeight = FontWeight.SemiBold,
                     )
+                    if (state.report.awaitingGrantCount > 0) {
+                        Text(
+                            text = stringResource(
+                                R.string.batch_result_ungranted_summary,
+                                state.report.awaitingGrantCount,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     FilterChip(
                         selected = failuresOnly,
                         onClick = { failuresOnly = !failuresOnly },
@@ -218,13 +236,7 @@ fun BatchOperationDialog(
                             items = state.report.results.filter {
                                 !failuresOnly || it.result is AppOpModeChangeResult.Failure
                             },
-                            key = { item ->
-                                listOf(
-                                    item.target.packageName,
-                                    item.target.stableOperationName,
-                                    item.target.preferredScope.name,
-                                ).joinToString(":")
-                            },
+                            key = { item -> item.target.key },
                         ) { item ->
                             BatchResultItem(item)
                         }
@@ -273,10 +285,14 @@ private fun BatchResultItem(item: BatchOperationItemResult) {
                 Text(
                     text = when (result) {
                         is AppOpModeChangeResult.Success ->
-                            stringResource(
-                                R.string.batch_result_applied_mode,
-                                modeLabel(result.appliedMode),
-                            )
+                            if (result.awaitingGrant) {
+                                stringResource(R.string.batch_result_ungranted_detail)
+                            } else {
+                                stringResource(
+                                    R.string.batch_result_applied_mode,
+                                    modeLabel(result.appliedMode),
+                                )
+                            }
 
                         is AppOpModeChangeResult.Failure ->
                             failureExplanation(result)
@@ -302,18 +318,19 @@ private fun BatchResultItem(item: BatchOperationItemResult) {
             }
         },
         trailingContent = {
+            val awaitingGrant = (result as? AppOpModeChangeResult.Success)?.awaitingGrant == true
             Text(
                 text = stringResource(
-                    if (result is AppOpModeChangeResult.Success) {
-                        R.string.batch_result_success
-                    } else {
-                        R.string.batch_result_failure
+                    when {
+                        awaitingGrant -> R.string.batch_result_ungranted
+                        result is AppOpModeChangeResult.Success -> R.string.batch_result_success
+                        else -> R.string.batch_result_failure
                     },
                 ),
-                color = if (result is AppOpModeChangeResult.Success) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.error
+                color = when {
+                    awaitingGrant -> MaterialTheme.colorScheme.onSurfaceVariant
+                    result is AppOpModeChangeResult.Success -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.error
                 },
                 fontWeight = FontWeight.SemiBold,
             )
@@ -325,18 +342,21 @@ private fun BatchResultItem(item: BatchOperationItemResult) {
 }
 
 @Composable
-private fun failureExplanation(result: AppOpModeChangeResult.Failure): String = stringResource(
+private fun failureExplanation(result: AppOpModeChangeResult.Failure): String =
+    stringResource(failureExplanationRes(result))
+
+private fun failureExplanationRes(result: AppOpModeChangeResult.Failure): Int =
     if (result.restorationStatus == AppOpsRestorationStatus.FAILED) {
         R.string.app_detail_mode_restore_failed
     } else when (result.phase) {
         AppOpModeChangePhase.READ_ORIGINAL -> R.string.batch_failure_read
         AppOpModeChangePhase.CHECK_ORIGINAL -> R.string.batch_failure_changed
+        AppOpModeChangePhase.COVERED_BY_SHARED_UID -> R.string.app_op_covered_by_shared_uid_hint
         AppOpModeChangePhase.APPLY_REQUESTED -> R.string.batch_failure_write
         AppOpModeChangePhase.VERIFY_REQUESTED -> R.string.batch_failure_verify
         AppOpModeChangePhase.RESTORE_ORIGINAL,
         AppOpModeChangePhase.VERIFY_RESTORED -> R.string.app_detail_mode_restore_failed
-    },
-)
+    }
 
 @Composable
 private fun modeLabel(mode: AppOpMode): String =
@@ -360,6 +380,9 @@ private fun phaseLabel(phase: AppOpModeChangePhase): String =
 
             AppOpModeChangePhase.CHECK_ORIGINAL ->
                 R.string.app_detail_mode_phase_check_original
+
+            AppOpModeChangePhase.COVERED_BY_SHARED_UID ->
+                R.string.app_detail_mode_phase_check_uid
 
             AppOpModeChangePhase.APPLY_REQUESTED ->
                 R.string.app_detail_mode_phase_apply
